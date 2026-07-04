@@ -1,0 +1,182 @@
+/* ============================================================
+   agents-admin — suparagent guard console styling
+   Terminal aesthetic, bottom-right, above the hints footer.
+   ============================================================ */
+
+.supa {
+  position: fixed;
+  right: 16px;
+  bottom: 46px;
+  z-index: 40;
+  font-family: var(--mono);
+}
+
+/* ---------------- collapsed bar ---------------- */
+.supa-bar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: var(--panel);
+  border: 1px solid var(--border-2);
+  border-radius: 10px;
+  padding: 7px 13px 7px 8px;
+  cursor: pointer;
+  color: var(--text);
+  box-shadow: var(--shadow);
+  transition: border-color var(--dur), background var(--dur), transform var(--dur);
+}
+.supa-bar:hover { border-color: var(--border-3); background: var(--panel-2); }
+.supa-bar:active { transform: scale(0.98); }
+
+.supa-mark {
+  display: grid; place-items: center; flex: none;
+  width: 28px; height: 28px; border-radius: 7px;
+  color: var(--text-faint); background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: color var(--dur), background var(--dur), box-shadow var(--dur);
+}
+.supa-mark.on { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-dim); }
+.supa-mark.lg { width: 32px; height: 32px; border-radius: 8px; }
+
+.supa-bar-name { font-size: 12.5px; font-weight: 600; color: var(--text-bright); letter-spacing: -0.2px; }
+.supa-state {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11px; color: var(--text-dim); letter-spacing: -0.1px;
+}
+.supa-state::before {
+  content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--text-faint);
+}
+.supa-state.on { color: var(--text-dim); }
+.supa-state.on::before { background: var(--accent); }
+.supa-state.off { color: var(--waiting); }
+.supa-state.off::before { background: var(--waiting); }
+.supa-bar.paused .supa-mark { color: var(--waiting); background: transparent; box-shadow: inset 0 0 0 1px var(--waiting); }
+
+/* ---------------- expanded console ---------------- */
+.supa-panel {
+  width: 360px;
+  max-height: min(78vh, 660px);
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border-2);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  animation: supa-rise 200ms var(--ease);
+}
+@keyframes supa-rise {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+.supa-head {
+  flex: none; display: flex; align-items: center; gap: 10px;
+  padding: 11px 12px 11px;
+  border-bottom: 1px solid var(--border);
+}
+.supa-title { display: flex; flex-direction: column; line-height: 1.25; }
+.supa-name { font-size: 13px; font-weight: 600; color: var(--text-bright); letter-spacing: -0.2px; }
+.supa-role { font-size: 10px; color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.6px; }
+.supa-spacer { flex: 1; }
+
+/* master guard switch */
+.supa-switch {
+  display: inline-flex; align-items: center; gap: 7px;
+  background: var(--panel-2); border: 1px solid var(--border-2); border-radius: var(--r-pill);
+  padding: 3px 11px 3px 4px; cursor: pointer; font-family: var(--mono);
+  transition: all var(--dur);
+}
+.supa-switch-knob {
+  width: 9px; height: 9px; border-radius: 50%; background: var(--text-faint); flex: none;
+  transition: background var(--dur), box-shadow var(--dur);
+}
+.supa-switch-lbl { font-size: 11px; color: var(--text-dim); letter-spacing: -0.1px; }
+.supa-switch.on { border-color: var(--accent-dim); background: var(--accent-soft); }
+.supa-switch.on .supa-switch-knob { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.supa-switch.on .supa-switch-lbl { color: var(--text-bright); }
+.supa-switch:hover { border-color: var(--border-3); }
+
+.supa-x {
+  width: 24px; height: 24px; border: none; background: none; color: var(--text-faint);
+  font-size: 17px; line-height: 1; cursor: pointer; border-radius: 5px; flex: none;
+  display: grid; place-items: center; transition: all var(--dur);
+}
+.supa-x:hover { color: var(--text-bright); background: var(--panel-3); }
+
+/* stats strip */
+.supa-stats {
+  flex: none; display: grid; grid-template-columns: repeat(4, 1fr);
+  border-bottom: 1px solid var(--border);
+}
+.supa-stat {
+  display: flex; flex-direction: column; gap: 2px; align-items: flex-start;
+  padding: 11px 12px; border-right: 1px solid var(--border);
+}
+.supa-stat:last-child { border-right: none; }
+.supa-num { font-size: 17px; font-weight: 600; color: var(--text-bright); letter-spacing: -0.5px; font-variant-numeric: tabular-nums; line-height: 1; }
+.supa-num.warn { color: var(--waiting); }
+.supa-num-sub { font-size: 11px; color: var(--text-faint); font-weight: 400; margin-left: 1px; }
+.supa-lbl { font-size: 9.5px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.4px; }
+
+/* guard log */
+.supa-log-h {
+  flex: none; display: flex; align-items: center; justify-content: space-between;
+  padding: 9px 13px 6px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--text-faint);
+}
+.supa-live { display: inline-flex; align-items: center; gap: 5px; color: var(--work); }
+.supa-live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--work); animation: supa-blink 1.6s var(--ease) infinite; }
+@keyframes supa-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .supa-live-dot { animation: none; } }
+
+.supa-log { flex: none; height: 158px; overflow-y: auto; padding: 0 8px 8px; }
+.supa-log::-webkit-scrollbar { width: 8px; }
+.supa-log::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 4px; }
+
+.supa-ev {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  background: none; border: none; border-radius: 6px; padding: 6px 7px; cursor: pointer;
+  text-align: left; font-family: var(--mono); transition: background var(--dur);
+  animation: supa-ev-in 220ms var(--ease);
+}
+@keyframes supa-ev-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+.supa-ev:hover { background: var(--panel-2); }
+.supa-ev-glyph { flex: none; font-size: 11px; width: 12px; text-align: center; }
+.supa-ev.cleared .supa-ev-glyph { color: var(--accent); }
+.supa-ev.escalated .supa-ev-glyph { color: var(--waiting); }
+.supa-ev-cmd {
+  flex: 1; min-width: 0; font-size: 11px; letter-spacing: -0.2px; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.supa-ev.escalated .supa-ev-cmd { color: var(--text-bright); }
+.supa-ev-meta { flex: none; display: flex; align-items: center; gap: 6px; }
+.supa-ev-why {
+  font-size: 9.5px; color: var(--waiting); border: 1px solid color-mix(in oklab, var(--waiting) 40%, transparent);
+  border-radius: var(--r-pill); padding: 0 6px; line-height: 15px; white-space: nowrap;
+}
+.supa-ev-av { width: 6px; height: 6px; border-radius: 2px; flex: none; }
+.supa-ev-agent { font-size: 10px; color: var(--text-dim); max-width: 96px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.supa-ev-t { font-size: 10px; color: var(--text-faint); font-variant-numeric: tabular-nums; min-width: 22px; text-align: right; }
+
+.supa-log-paused, .supa-empty {
+  font-size: 11px; color: var(--text-faint); text-align: center; padding: 22px 14px; line-height: 1.5;
+}
+.supa-log-paused { color: var(--waiting); }
+
+/* ---------------- per-agent delegation toggle (on the card) ---------------- */
+.supa-deleg {
+  width: 22px; height: 22px; flex: none; display: grid; place-items: center;
+  border: none; background: none; cursor: pointer; border-radius: 5px; padding: 0;
+  color: var(--text-faint); transition: color var(--dur), background var(--dur);
+}
+.supa-deleg:hover { background: var(--panel-3); color: var(--text); }
+.supa-deleg.on { color: var(--accent); }
+.supa-deleg.off { color: var(--text-faint); opacity: 0.5; }
+.supa-deleg svg { display: block; }
+
+/* ---------------- mobile ---------------- */
+@media (max-width: 640px) {
+  .supa { right: 10px; bottom: 12px; }
+  .supa-panel { width: calc(100vw - 20px); max-width: 360px; }
+  .supa-bar { max-width: calc(100vw - 20px); }
+}

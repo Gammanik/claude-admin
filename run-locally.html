@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>suparagent · run locally</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --bg: #0a0b0d; --bg2: #0c0e11; --panel: #111317; --panel2: #15181d;
+    --border: rgba(255,255,255,0.09); --border2: rgba(255,255,255,0.16);
+    --text: #c2cbd4; --bright: #eef3f8; --dim: #79838f; --faint: #4a525c;
+    --accent: #5aa6ff; --accent-soft: rgba(90,166,255,0.12);
+    --warn: #e3ad48; --ok: #63c98a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: var(--mono); background: linear-gradient(180deg, var(--bg), var(--bg2));
+    color: var(--text); font-size: 14px; line-height: 1.65; letter-spacing: -0.1px;
+    -webkit-font-smoothing: antialiased; padding: 64px 24px 120px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+
+  .mark { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .mark-ico {
+    width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center;
+    color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px rgba(90,166,255,0.4);
+  }
+  h1 { font-size: 22px; font-weight: 600; color: var(--bright); letter-spacing: -0.6px; margin: 0; }
+  .sub { color: var(--dim); font-size: 13px; margin: 2px 0 0; }
+
+  .lead { color: var(--text); font-size: 15px; margin: 28px 0 8px; line-height: 1.7; }
+  .lead b { color: var(--bright); font-weight: 600; }
+
+  h2 {
+    font-size: 12px; text-transform: uppercase; letter-spacing: 1.4px; color: var(--faint);
+    font-weight: 600; margin: 46px 0 14px; padding-bottom: 9px; border-bottom: 1px solid var(--border);
+  }
+  h3 { font-size: 14px; color: var(--bright); font-weight: 600; margin: 22px 0 4px; letter-spacing: -0.2px; }
+  p { margin: 8px 0; }
+  b, strong { color: var(--bright); font-weight: 600; }
+  a { color: var(--accent); text-decoration: none; }
+  code {
+    font-family: var(--mono); font-size: 12.5px; color: var(--bright);
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px;
+  }
+  pre {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 9px;
+    padding: 16px 18px; overflow-x: auto; margin: 14px 0; line-height: 1.6;
+  }
+  pre code { background: none; border: none; padding: 0; font-size: 12.5px; color: var(--text); white-space: pre; }
+  .c-dim { color: var(--faint); }
+  .c-ok { color: var(--ok); }
+  .c-accent { color: var(--accent); }
+  .c-key { color: #c98adf; }
+  .c-str { color: var(--ok); }
+
+  .rec { display: grid; gap: 12px; margin: 16px 0; }
+  .opt {
+    border: 1px solid var(--border); border-radius: 10px; padding: 15px 17px; background: var(--panel);
+  }
+  .opt.pick { border-color: rgba(90,166,255,0.45); background: linear-gradient(180deg, var(--accent-soft), transparent); }
+  .opt-h { display: flex; align-items: center; gap: 9px; margin-bottom: 4px; }
+  .opt-h .t { font-size: 14px; font-weight: 600; color: var(--bright); letter-spacing: -0.2px; }
+  .tag { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; padding: 2px 8px; border-radius: 999px; }
+  .tag.pick { color: var(--accent); border: 1px solid rgba(90,166,255,0.5); }
+  .tag.later { color: var(--dim); border: 1px solid var(--border2); }
+  .opt p { margin: 4px 0 0; font-size: 13px; color: var(--text); }
+  .opt .why { color: var(--dim); font-size: 12.5px; }
+
+  ul { margin: 8px 0; padding-left: 20px; }
+  li { margin: 5px 0; }
+  li b { color: var(--bright); }
+
+  .files { display: grid; gap: 8px; margin: 14px 0; }
+  .file { display: flex; gap: 12px; align-items: baseline; padding: 9px 13px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+  .file .fn { color: var(--accent); font-size: 12.5px; min-width: 128px; }
+  .file .fd { color: var(--dim); font-size: 12.5px; }
+
+  .note { border-left: 2px solid var(--accent); padding: 4px 0 4px 14px; margin: 16px 0; color: var(--dim); font-size: 13px; }
+  .note b { color: var(--text); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="mark">
+    <span class="mark-ico">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3l8 3v6c0 4.5-3.4 7.6-8 9-4.6-1.4-8-4.5-8-9V6l8-3z" /><path d="M9 12l2 2 4-4" />
+      </svg>
+    </span>
+    <div>
+      <h1>suparagent · run locally</h1>
+      <p class="sub">a one-command dashboard for your Claude Code agents</p>
+    </div>
+  </div>
+
+  <p class="lead">You asked whether to wrap this in <b>Node</b> or keep the old <b>Python-serves-HTML</b> pattern. Short answer: <b>use Node</b> — one language across front and back, and it's the best tool for the three things this app actually needs: reading <code>~/.claude</code> session files, streaming live updates, and driving agent CLIs.</p>
+
+  <h2>Quick start</h2>
+  <pre><code><span class="c-dim"># from the project folder — no install, no build step</span>
+node server.js
+<span class="c-dim"># → opens http://localhost:4317</span>
+
+<span class="c-dim"># or install once and run by name anywhere</span>
+npm i -g .
+suparagent</code></pre>
+  <p class="why" style="color:var(--dim);font-size:12.5px">The included <code>server.js</code> is <b>zero-dependency</b> (Node built-ins only) — <code>npm install</code> isn't even required to serve it.</p>
+
+  <h2>What to build it as</h2>
+  <div class="rec">
+    <div class="opt pick">
+      <div class="opt-h"><span class="t">Node + buildless frontend</span><span class="tag pick">recommended · MVP</span></div>
+      <p>A tiny Node <code>http</code> server serves the static dashboard and exposes a small <code>/api</code>. The frontend stays as-is (no bundler). Ship it as an <code>npx</code> bin → genuinely one command.</p>
+      <p class="why">Why: nothing to compile, boots instantly, works offline once React/Babel are vendored locally. This is where you are now.</p>
+    </div>
+    <div class="opt">
+      <div class="opt-h"><span class="t">Node + Vite frontend</span><span class="tag later">upgrade later</span></div>
+      <p>When it grows, move the React app to Vite — drop the in-browser Babel, get real builds + HMR while developing. Keep the exact same Node API underneath.</p>
+      <p class="why">Why later: more power, but adds a build step. Not needed to launch.</p>
+    </div>
+    <div class="opt">
+      <div class="opt-h"><span class="t">Python-serves-HTML</span><span class="tag later">what you had</span></div>
+      <p class="why">Works, but it's a second language, and it's weaker exactly where this tool is heavy: tailing files, streaming, and piping into running CLIs.</p>
+    </div>
+  </div>
+
+  <h2>Why Node over Python here</h2>
+  <ul>
+    <li><b>One language.</b> The UI is already React/JS — no context-switch, shared types.</li>
+    <li><b>File watching.</b> Tailing the JSONL session logs live is native (<code>fs.watch</code> / chokidar).</li>
+    <li><b>Streaming to the browser.</b> SSE or WebSocket for push updates is a few lines.</li>
+    <li><b>Driving agents.</b> <code>child_process</code> / <code>node-pty</code> talk to running CLIs — that's how approvals get sent.</li>
+    <li><b>Distribution.</b> A <code>bin</code> in <code>package.json</code> → <code>npx suparagent</code> runs on any machine with Node.</li>
+  </ul>
+
+  <h2>The data layer (what your agent wires next)</h2>
+  <p>Three endpoints turn this from a mock into the real thing — stubs are marked in <code>server.js</code>:</p>
+  <pre><code><span class="c-accent">GET</span>  /api/agents   <span class="c-dim">→ read + parse ~/.claude session transcripts</span>
+<span class="c-accent">GET</span>  /api/stream   <span class="c-dim">→ SSE tail of the JSONL files (live board updates)</span>
+<span class="c-accent">POST</span> /api/approve  <span class="c-dim">→ write a decision to the agent's command queue</span></code></pre>
+  <div class="note"><b>On auto-approvals:</b> the safest pattern is a <b>queue</b>, not writing to a live TTY. Agents run with a permission hook that drops each request into a file/socket; suparagent reads it, clears the safe ones by its own rules, and writes the decision back. That keeps the human in the loop for anything risky — no fragile CLI puppeteering.</p>
+
+  <h2>What's in the download</h2>
+  <div class="files">
+    <div class="file"><span class="fn">server.js</span><span class="fd">zero-dep static server + /api stubs + auto-opens the browser</span></div>
+    <div class="file"><span class="fn">package.json</span><span class="fd"><code>bin: suparagent</code> — run globally by name</span></div>
+    <div class="file"><span class="fn">index.html + *.jsx/css</span><span class="fd">the dashboard (board, transcripts, suparagent guard)</span></div>
+  </div>
+
+  <div class="note">Hand this folder to a Claude Code agent with: <b>“make <code>suparagent</code> read my <code>~/.claude</code> sessions and stream them to the board; keep it one command.”</b> The <code>/api</code> stubs and this doc are the spec.</div>
+
+</div>
+</body>
+</html>
