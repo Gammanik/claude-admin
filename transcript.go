@@ -66,7 +66,8 @@ type Session struct {
 
 	LastKind      string // "user" | "assistant" | "tool_result"
 	LastToolError bool
-	LastToolUse   bool // last main-thread assistant line ended with a tool_use
+	LastToolUse   bool   // last main-thread assistant line ended with a tool_use
+	LastTool      string // name of that tool
 }
 
 const (
@@ -278,6 +279,7 @@ func (s *Session) handleAssistant(raw json.RawMessage) {
 			s.LastKind, s.LastToolUse = "assistant", false
 		case "tool_use":
 			s.pushReasoning(toolLine(bl.Name, bl.Input))
+			s.LastTool = bl.Name
 			if bl.Name == "TodoWrite" {
 				var in struct {
 					Todos []Todo `json:"todos"`

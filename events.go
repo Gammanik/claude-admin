@@ -196,3 +196,62 @@ func maxTime(a, b time.Time) time.Time {
 	}
 	return b
 }
+
+// Phase is the fine-grained "what is it doing right now" shown as an icon on the card:
+// prompt (prompt sent, model thinking) · tool (running a tool) · thinking (tool done,
+// model reading the result) · permission (waiting for your approval) · done (turn
+// finished, your move) · ended (session closed) · stalled (working, but silent >15 min).
+func derivePhase(s *Session, ev *Event, status string, now time.Time) (phase, tool string) {
+	last := s.LastTS
+	if last.IsZero() {
+		last = s.modTime
+	}
+	if ev != nil && !ev.TS.Before(last.Add(-5*time.Second)) {
+		switch ev.Event {
+		case "UserPromptSubmit":
+			phase = "prompt"
+		case "PreToolUse":
+			phase, tool = "tool", ev.Tool
+		case "PostToolUse", "SubagentStop", "PreCompact":
+			phase = "thinking"
+		case "Notification":
+			phase = "permission"
+			if status == "review" {
+				phase = "done"
+			}
+		case "Stop":
+			phase = "done"
+		case "SessionEnd":
+			phase = "ended"
+		case "SessionStart":
+			phase = "done"
+		}
+		if status == "thinking" && (phase == "prompt" || phase == "tool" || phase == "thinking") {
+			phase = "stalled"
+		}
+		if phase != "" {
+			return phase, tool
+		}
+	}
+	switch status {
+	case "done":
+		return "ended", ""
+	case "review":
+		return "done", ""
+	case "error":
+		return "stalled", ""
+	case "working":
+		switch {
+		case s.LastKind == "user":
+			return "prompt", ""
+		case s.LastToolUse:
+			return "tool", s.LastTool
+		default:
+			return "thinking", ""
+		}
+	}
+	if s.LastToolUse || s.LastKind == "user" || s.LastKind == "tool_result" {
+		return "stalled", ""
+	}
+	return "done", ""
+}

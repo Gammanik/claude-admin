@@ -196,6 +196,11 @@ func (st *Store) Agents() []map[string]any {
 		if pending != nil && evp != nil && evp.Command != "" {
 			pending["command"] = evp.Command
 		}
+		phase, phaseTool := derivePhase(s, evp, status, now)
+		phaseCmd := ""
+		if evp != nil && phase == "tool" {
+			phaseCmd = evp.Command
+		}
 
 		repo := filepath.Base(s.CWD)
 		if s.CWD == "" {
@@ -237,6 +242,7 @@ func (st *Store) Agents() []map[string]any {
 			"id": s.ID, "name": s.ID[:min(8, len(s.ID))], "title": title, "summary": summary,
 			"av": colorFor(repo), "repo": repo, "branch": s.Branch, "cwd": s.CWD, "model": s.Model,
 			"col": col, "status": status, "pending": pending,
+			"phase": phase, "phaseTool": phaseTool, "phaseCmd": phaseCmd,
 			"turns": s.Turns, "ctx": ctx,
 			"tokIn": u.In + u.CacheWrite, "tokOut": u.Out, "cacheRead": u.CacheRead,
 			"cost": costUSD(s.Model, u, st.prices), "activeSec": int(s.ActiveSec),

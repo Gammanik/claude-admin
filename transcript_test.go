@@ -81,3 +81,35 @@ func TestStatusFromHooks(t *testing.T) {
 		}
 	}
 }
+
+func TestPhase(t *testing.T) {
+	s := newSession("testdata/session.jsonl")
+	_, _ = s.Update()
+	now := s.LastTS.Add(10 * time.Second)
+	cases := []struct {
+		ev         Event
+		phase, tol string
+	}{
+		{Event{TS: s.LastTS, Event: "UserPromptSubmit"}, "prompt", ""},
+		{Event{TS: s.LastTS, Event: "PreToolUse", Tool: "Bash"}, "tool", "Bash"},
+		{Event{TS: s.LastTS, Event: "PostToolUse", Tool: "Bash"}, "thinking", ""},
+		{Event{TS: s.LastTS, Event: "Notification", Message: "Claude needs your permission to use Bash"}, "permission", ""},
+		{Event{TS: s.LastTS, Event: "Stop"}, "done", ""},
+		{Event{TS: s.LastTS, Event: "SessionEnd"}, "ended", ""},
+	}
+	for _, c := range cases {
+		ev := c.ev
+		st, _ := deriveStatus(s, &ev, now)
+		ph, tool := derivePhase(s, &ev, st, now)
+		if ph != c.phase || tool != c.tol {
+			t.Errorf("%s → %s/%s, want %s/%s", ev.Event, ph, tool, c.phase, c.tol)
+		}
+	}
+	// stale PreToolUse → stalled
+	ev := Event{TS: s.LastTS, Event: "PreToolUse", Tool: "Bash"}
+	late := s.LastTS.Add(20 * time.Minute)
+	st, _ := deriveStatus(s, &ev, late)
+	if ph, _ := derivePhase(s, &ev, st, late); ph != "stalled" {
+		t.Errorf("stale tool → %s", ph)
+	}
+}
