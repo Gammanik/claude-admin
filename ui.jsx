@@ -629,7 +629,10 @@ function AgentCard({ agent, focused, dimmed, now, onFocus, onOpen, onStatusClick
       ),
 
       /* summary — one line, never grows */
-      React.createElement("div", { className: "card-summary" }, agent.summary),
+      React.createElement("div", { className: "card-summary" }, agent.summary || [agent.repo, agent.branch].filter(Boolean).join(" \u00b7 ")),
+
+      /* live stats (Go server): spend, active time, todo progress */
+      agent.live && React.createElement(LiveStats, { agent }),
 
       /* reveal on focus */
       open && React.createElement("div", { className: "reveal" },
@@ -654,7 +657,27 @@ function AgentCard({ agent, focused, dimmed, now, onFocus, onOpen, onStatusClick
   );
 }
 
+function fmtDur(sec) {
+  if (!sec) return "0m";
+  const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+  return h ? h + "h " + m + "m" : m + "m";
+}
+
+function LiveStats({ agent }) {
+  const pct = agent.todosTotal ? Math.round((agent.todosDone / agent.todosTotal) * 100) : 0;
+  return React.createElement("div", { className: "card-live" },
+    React.createElement("span", { title: "estimated API cost of this session (prices.json to adjust)" }, "\u2248$" + (agent.cost || 0).toFixed(2)),
+    React.createElement("span", { title: "active time: gaps under 2 min between transcript entries" }, fmtDur(agent.activeSec)),
+    React.createElement("span", { title: "tokens in / out (cache read " + window.fmtTok(agent.cacheRead || 0) + ")" },
+      window.fmtTok(agent.tokIn || 0) + " / " + window.fmtTok(agent.tokOut || 0)),
+    agent.todosTotal > 0 && React.createElement("span", { className: "todo", title: "todos from the agent's TodoWrite list" },
+      React.createElement("i", { className: "todo-bar" }, React.createElement("b", { style: { width: pct + "%" } })),
+      agent.todosDone + "/" + agent.todosTotal)
+  );
+}
+
 window.AgentCard = AgentCard;
+window.fmtDur = fmtDur;
 window.MD = MD;
 window.DeleteModal = DeleteModal;
 window.ClaudeStatus = ClaudeStatus;

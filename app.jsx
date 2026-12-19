@@ -43,6 +43,8 @@ function EyeIcon({ off }) {
   );
 }
 
+const IS_PHONE = window.matchMedia("(max-width: 640px)").matches;
+
 function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem("aa.theme") || "dark");
   const [columns, setColumns] = useState(() => window.SEED_COLUMNS.map((c) => ({ ...c })));
@@ -129,8 +131,31 @@ function App() {
     return () => clearInterval(t);
   }, []);
 
-  /* live stat drift — only agents actively generating (working) burn tokens */
+  /* live data from the Go server (live.js): replace agents on every snapshot,
+     keeping the on-board order and local-only fields */
   useEffect(() => {
+    if (!window.LIVE || !window.liveSubscribe) return;
+    return window.liveSubscribe((list) => {
+      setAgents((prev) => {
+        const old = new Map(prev.map((a, i) => [a.id, { a, i }]));
+        const next = list.map((s) => {
+          const o = old.get(s.id);
+          return {
+            ...s,
+            chat: s.chat || [],
+            since: Date.now() - (s.secAgo || 0) * 1000,
+            autoApprove: o ? o.a.autoApprove : true,
+          };
+        });
+        const pos = (a) => (old.has(a.id) ? old.get(a.id).i : -1); // new sessions first
+        return next.sort((x, y) => pos(x) - pos(y));
+      });
+    });
+  }, []);
+
+  /* mock stat drift — only agents actively generating (working) burn tokens; off with live data */
+  useEffect(() => {
+    if (window.LIVE) return;
     const t = setInterval(() => {
       setAgents((prev) => prev.map((a) => {
         if (a.pending || a.status !== "working") return a;
@@ -255,11 +280,17 @@ function App() {
       arr.splice(last + 1, 0, moved);
       return arr;
     });
+    if (window.liveBoard) window.liveBoard({ id: agentId, col: colId });
   }, []);
 
   const sendMessage = useCallback((agentId, text) => {
     setAgents((prev) => prev.map((a) => {
       if (a.id !== agentId) return a;
+      if (window.LIVE) { // no writes into a live TTY: hand over the resume command instead
+        try { navigator.clipboard.writeText(a.resume); } catch (e) {}
+        const note = "Sending from the board isn't wired yet — resume command copied:\n\n`" + a.resume + "`";
+        return { ...a, chat: a.chat.concat([{ who: "user", text }, { who: "agent", text: note }]) };
+      }
       const reply = REPLIES[text.length % REPLIES.length];
       const chat = a.chat.concat([{ who: "user", text }, { who: "agent", text: reply }]);
       const promote = a.status === "thinking";
@@ -308,6 +339,7 @@ function App() {
 
   const deleteAgent = useCallback((id) => {
     setAgents((prev) => prev.filter((a) => a.id !== id));
+    if (window.liveBoard) window.liveBoard({ id, hidden: true }); // hides the session; the transcript stays
     setFocusedId((cur) => (cur === id ? null : cur));
   }, []);
 
@@ -519,6 +551,8 @@ function App() {
         <div className="board" style={{ zoom: zoom }}>
           {columns.map((col, i) => {
             const list = colAgents[col.id] || [];
+            // phones: one column per screen, so skip empty ones instead of opening on a blank "backlog"
+            if (IS_PHONE && !list.length && !dragAgent) return null;
             const manual = hidden.has(col.id);
             // columns stay in the DOM so you can scroll back to them with the trackpad;
             // only the manual eye-toggle collapses a column.
@@ -582,7 +616,7 @@ function App() {
                         onStatusClick={() => setStatusFilter((c) => (c === statusMeta(a).key ? null : statusMeta(a).key))}
                         onQuickSend={(t) => sendMessage(a.id, t)}
                         onDelete={() => setDelTarget(a.id)}
-                        onRename={(v) => setAgents((prev) => prev.map((x) => x.id === a.id ? { ...x, title: v } : x))}
+                        onRename={(v) => { setAgents((prev) => prev.map((x) => x.id === a.id ? { ...x, title: v } : x)); if (window.liveBoard) window.liveBoard({ id: a.id, title: v }); }}
                         onToggleAuto={() => toggleAutoApprove(a.id)}
                         onDragStart={() => { setDragAgent(a.id); setDragCol(null); }}
                         onDragEnd={() => { setDragAgent(null); setOverCol(null); }}

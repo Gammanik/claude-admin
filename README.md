@@ -15,27 +15,42 @@
 ## Быстрый старт
 
 ```bash
-# из папки проекта — без установки и сборки
-node server.js          # → откроет http://localhost:4317
-
-# или установить один раз и запускать по имени откуда угодно
-npm i -g .
-suparagent
+go install github.com/Gammanik/claude-admin@latest   # или: go build -o suparagent .
+suparagent install-hooks           # покажет, что добавится в ~/.claude/settings.json
+suparagent install-hooks --write   # применить (бэкап: settings.json.bak-suparagent)
+suparagent                         # → http://127.0.0.1:4317
 ```
 
-`server.js` использует только встроенные модули Node — `npm install` не нужен.
+Один бинарник без зависимостей, фронт встроен. Доска читает
+`~/.claude/projects/*/*.jsonl` (токены, стоимость, контекст, todo, чат) и
+события хуков из `~/.claude/suparagent/events.jsonl` (статусы working /
+needs you / review / done). Без хуков статус угадывается по транскрипту.
 
-## Статус
+Разработка фронта — правки видны сразу после сохранения:
 
-UI готов и работает на мок-данных (`data.js`). Слой данных, подключающий его
-к реальным сессиям `~/.claude`, сейчас в работе — план и внутреннее устройство
-описаны в **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+```bash
+go run . serve --dev      # статика с диска, страница перезагружается сама
+go test ./...
+```
+
+Флаги `serve`: `--addr` (по умолчанию 127.0.0.1:4317), `--days 7`,
+`--claude-dir`, `--dev`, `--root`, `--open`. Цены для оценки стоимости
+можно переопределить в `~/.claude/suparagent/prices.json`
+(`{"opus":{"in":5,"out":25}}`, USD за 1M токенов).
+
+Свои данные доски (колонки, переименования, скрытые сессии) лежат в
+`~/.claude/suparagent/board.json`. Открытый как файл `index.html` по-прежнему
+работает на мок-данных из `data.js`.
 
 ## Что в проекте
 
 | файл | роль |
 |---|---|
-| `server.js` | zero-dep HTTP-сервер: статика + `/api` (слой данных) |
+| `main.go` `server.go` | Go-сервер: статика + `/api/agents`, `/api/stream` (SSE), `/api/board` |
+| `transcript.go` | инкрементальный парсер транскриптов Claude Code |
+| `events.go` | `suparagent hook` и статусы по событиям хуков |
+| `live.js` | подключает фронт к API вместо моков |
+| `server.js` | старый Node-сервер (только статика) |
 | `index.html` | страница доски — React/Babel с CDN, без бандлера |
 | `app.jsx` | доска: колонки, топбар, drag & drop, клавиатурная навигация |
 | `ui.jsx` | общие компоненты: карточки, аватары, статусы, список PR |

@@ -1,0 +1,198 @@
+package main
+
+// Hook side (`suparagent hook`): Claude Code pipes a JSON payload to stdin for
+// every configured hook event; we append one line to events.jsonl and exit.
+// It must be fast and must never block or print: stdout of some hooks is
+// interpreted by Claude Code.
+//
+// Server side: EventStore tails events.jsonl and keeps the latest event per session.
+
+import (
+	"bufio"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+type Event struct {
+	TS      time.Time `json:"ts"`
+	Event   string    `json:"event"`
+	Session string    `json:"session"`
+	CWD     string    `json:"cwd,omitempty"`
+	Message string    `json:"message,omitempty"`
+	Kind    string    `json:"kind,omitempty"` // notification_type, when Claude Code sends it
+	Tool    string    `json:"tool,omitempty"`
+	Command string    `json:"command,omitempty"`
+}
+
+const maxEventsFile = 50 << 20
+
+func runHook(dataDir string) {
+	defer os.Exit(0) // never fail the agent because of the dashboard
+	raw, _ := io.ReadAll(io.LimitReader(os.Stdin, 4<<20))
+	var in struct {
+		Event   string          `json:"hook_event_name"`
+		Session string          `json:"session_id"`
+		CWD     string          `json:"cwd"`
+		Message string          `json:"message"`
+		Kind    string          `json:"notification_type"`
+		Tool    string          `json:"tool_name"`
+		Input   json.RawMessage `json:"tool_input"`
+	}
+	if json.Unmarshal(raw, &in) != nil || in.Session == "" {
+		return
+	}
+	ev := Event{TS: time.Now().UTC(), Event: in.Event, Session: in.Session, CWD: in.CWD, Message: firstLine(in.Message, 300), Kind: in.Kind, Tool: in.Tool}
+	if in.Tool == "Bash" {
+		var ti struct {
+			Command string `json:"command"`
+		}
+		if json.Unmarshal(in.Input, &ti) == nil {
+			ev.Command = firstLine(ti.Command, 300)
+		}
+	}
+	b, _ := json.Marshal(ev)
+	_ = os.MkdirAll(dataDir, 0o755)
+	path := filepath.Join(dataDir, "events.jsonl")
+	if st, err := os.Stat(path); err == nil && st.Size() > maxEventsFile {
+		_ = os.Rename(path, path+".1")
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	_, _ = f.Write(append(b, '\n')) // one write call: appends stay line-atomic
+	_ = f.Close()
+}
+
+type EventStore struct {
+	mu      sync.Mutex
+	path    string
+	offset  int64
+	partial []byte
+	last    map[string]Event // session → latest event
+	working map[string]time.Time
+}
+
+func newEventStore(dataDir string) *EventStore {
+	return &EventStore{path: filepath.Join(dataDir, "events.jsonl"), last: map[string]Event{}, working: map[string]time.Time{}}
+}
+
+// Update reads appended events; returns true when anything new arrived.
+func (e *EventStore) Update() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	st, err := os.Stat(e.path)
+	if err != nil {
+		return false
+	}
+	if st.Size() < e.offset { // rotated
+		e.offset, e.partial = 0, nil
+	}
+	if st.Size() == e.offset {
+		return false
+	}
+	f, err := os.Open(e.path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	_, _ = f.Seek(e.offset, io.SeekStart)
+	r := bufio.NewReader(f)
+	changed := false
+	for {
+		line, err := r.ReadBytes('\n')
+		e.offset += int64(len(line))
+		if err != nil {
+			e.partial = append(e.partial, line...)
+			break
+		}
+		if len(e.partial) > 0 {
+			line = append(e.partial, line...)
+			e.partial = nil
+		}
+		var ev Event
+		if json.Unmarshal(line, &ev) != nil || ev.Session == "" {
+			continue
+		}
+		e.last[ev.Session] = ev
+		changed = true
+	}
+	return changed
+}
+
+func (e *EventStore) Last(session string) (Event, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	ev, ok := e.last[session]
+	return ev, ok
+}
+
+func (e *EventStore) HasAny() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return len(e.last) > 0
+}
+
+// Status of a session. Hook events win when present and current; otherwise
+// a transcript heuristic is used (for sessions started before hooks existed).
+func deriveStatus(s *Session, ev *Event, now time.Time) (status string, pending map[string]any) {
+	last := s.LastTS
+	if last.IsZero() {
+		last = s.modTime
+	}
+	if ev != nil && !ev.TS.Before(last.Add(-5*time.Second)) {
+		idle := now.Sub(maxTime(ev.TS, last))
+		switch ev.Event {
+		case "SessionEnd":
+			return "done", nil
+		case "Stop":
+			return "review", nil
+		case "Notification":
+			msg := strings.ToLower(ev.Message)
+			if ev.Kind == "idle_prompt" || strings.Contains(msg, "waiting for your input") {
+				return "review", nil
+			}
+			q := ev.Message
+			if q == "" {
+				q = "needs your input"
+			}
+			return "working", map[string]any{"kind": "input", "question": q, "options": []any{}}
+		default: // UserPromptSubmit, PreToolUse, PostToolUse, SubagentStop, SessionStart, PreCompact
+			if ev.Event == "SessionStart" && s.Turns == 0 {
+				return "review", nil
+			}
+			if idle > 15*time.Minute { // agent died mid-turn without a Stop
+				return "thinking", nil
+			}
+			return "working", nil
+		}
+	}
+	age := now.Sub(last)
+	switch {
+	case age < 90*time.Second:
+		if s.LastKind == "assistant" && !s.LastToolUse && age > 20*time.Second {
+			return "review", nil
+		}
+		return "working", nil
+	case s.LastToolError && age < time.Hour:
+		return "error", nil
+	case age < 48*time.Hour:
+		if s.LastKind == "assistant" && !s.LastToolUse {
+			return "review", nil
+		}
+		return "thinking", nil
+	}
+	return "done", nil
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}

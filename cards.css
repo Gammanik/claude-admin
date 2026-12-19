@@ -636,3 +636,9 @@
 .modal-btn.danger { color: #fff; background: var(--err); border-color: var(--err); }
 .modal-btn.danger:hover { filter: brightness(1.08); }
 .modal-btn .k { opacity: 0.7; font-size: 10.5px; margin-left: 4px; }
+
+/* ---- live stats row (Go server data) ---- */
+.card-live { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; font-size: 10.5px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.card-live .todo { display: inline-flex; align-items: center; gap: 5px; }
+.card-live .todo-bar { display: inline-block; width: 38px; height: 4px; border-radius: 2px; background: var(--border-2); overflow: hidden; }
+.card-live .todo-bar b { display: block; height: 100%; background: var(--accent); }

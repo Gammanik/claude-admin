@@ -1,0 +1,145 @@
+// suparagent — local dashboard for Claude Code agents.
+//
+//	suparagent                     serve on http://127.0.0.1:4317
+//	suparagent serve --dev         serve the frontend from disk, live reload on save
+//	suparagent install-hooks       print the hooks config for ~/.claude/settings.json
+//	suparagent install-hooks --write   merge it into settings.json (backup kept)
+//	suparagent hook                (called by Claude Code hooks, reads JSON on stdin)
+package main
+
+import (
+	"embed"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+)
+
+//go:embed *.html *.jsx *.js *.css
+var static embed.FS
+
+func main() {
+	home, _ := os.UserHomeDir()
+	claudeDir := filepath.Join(home, ".claude")
+	if v := os.Getenv("CLAUDE_CONFIG_DIR"); v != "" {
+		claudeDir = v
+	}
+
+	cmd := "serve"
+	args := os.Args[1:]
+	if len(args) > 0 && args[0] != "" && args[0][0] != '-' {
+		cmd, args = args[0], args[1:]
+	}
+
+	fsFlags := flag.NewFlagSet(cmd, flag.ExitOnError)
+	addr := fsFlags.String("addr", "127.0.0.1:4317", "listen address")
+	dir := fsFlags.String("claude-dir", claudeDir, "Claude Code config dir")
+	days := fsFlags.Int("days", 7, "show sessions active in the last N days")
+	dev := fsFlags.Bool("dev", false, "serve frontend files from --root and live-reload on save")
+	root := fsFlags.String("root", ".", "frontend directory for --dev")
+	open := fsFlags.Bool("open", false, "open the browser")
+	write := fsFlags.Bool("write", false, "install-hooks: write into settings.json")
+	_ = fsFlags.Parse(args)
+	dataDir := filepath.Join(*dir, "suparagent")
+
+	switch cmd {
+	case "hook":
+		runHook(dataDir)
+	case "install-hooks":
+		if err := installHooks(*dir, *write); err != nil {
+			log.Fatal(err)
+		}
+	case "serve":
+		if *open {
+			go openBrowser("http://" + *addr)
+		}
+		cfg := Config{Addr: *addr, ClaudeDir: *dir, DataDir: dataDir, Days: *days, Dev: *dev, Root: *root}
+		log.Fatal(serve(cfg, static))
+	default:
+		fmt.Fprintf(os.Stderr, "unknown command %q (serve | install-hooks | hook)\n", cmd)
+		os.Exit(2)
+	}
+}
+
+var hookEvents = []string{"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop", "SubagentStop", "SessionEnd"}
+
+func installHooks(claudeDir string, write bool) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if exe, err = filepath.EvalSymlinks(exe); err != nil {
+		return err
+	}
+	command := shellQuote(exe) + " hook"
+	path := filepath.Join(claudeDir, "settings.json")
+	settings := map[string]any{}
+	if raw, err := os.ReadFile(path); err == nil {
+		if err := json.Unmarshal(raw, &settings); err != nil {
+			return fmt.Errorf("%s is not valid JSON: %w", path, err)
+		}
+	}
+	hooks, _ := settings["hooks"].(map[string]any)
+	if hooks == nil {
+		hooks = map[string]any{}
+	}
+	for _, ev := range hookEvents {
+		list, _ := hooks[ev].([]any)
+		if hasCommand(list, command) {
+			continue
+		}
+		entry := map[string]any{"hooks": []any{map[string]any{"type": "command", "command": command, "timeout": 5}}}
+		if ev == "PreToolUse" || ev == "PostToolUse" {
+			entry["matcher"] = "*"
+		}
+		hooks[ev] = append(list, entry)
+	}
+	settings["hooks"] = hooks
+	out, _ := json.MarshalIndent(settings, "", "  ")
+	if !write {
+		fmt.Println(string(out))
+		fmt.Fprintf(os.Stderr, "\n↑ merged settings for %s. Run with --write to apply (a backup is kept).\n", path)
+		return nil
+	}
+	if raw, err := os.ReadFile(path); err == nil {
+		if err := os.WriteFile(path+".bak-suparagent", raw, 0o644); err != nil {
+			return err
+		}
+	}
+	if err := os.WriteFile(path, append(out, '\n'), 0o644); err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "hooks installed in %s (backup: settings.json.bak-suparagent). New Claude sessions will report status.\n", path)
+	return nil
+}
+
+func hasCommand(list []any, command string) bool {
+	for _, e := range list {
+		m, _ := e.(map[string]any)
+		hs, _ := m["hooks"].([]any)
+		for _, h := range hs {
+			hm, _ := h.(map[string]any)
+			if hm["command"] == command {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func openBrowser(url string) {
+	var c *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		c = exec.Command("open", url)
+	case "windows":
+		c = exec.Command("cmd", "/c", "start", url)
+	default:
+		c = exec.Command("xdg-open", url)
+	}
+	_ = c.Start()
+}

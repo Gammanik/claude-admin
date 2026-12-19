@@ -1,0 +1,83 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestTranscriptParse(t *testing.T) {
+	s := newSession("testdata/session.jsonl")
+	if _, err := s.Update(); err != nil {
+		t.Fatal(err)
+	}
+	u := s.Usage()
+	// msg_1 counted once (last usage), msg_2, msg_3, plus the sidechain reply
+	if u.Out != 80+20+30+5 || u.In != 100+10+20+5 || u.CacheRead != 1000+3000+4000 {
+		t.Fatalf("usage = %+v", u)
+	}
+	if s.lastCtx != 20+4000+100 {
+		t.Fatalf("lastCtx = %d", s.lastCtx)
+	}
+	if s.AITitle != "Payments event sourcing" || s.Branch != "feat/es" || s.Model != "claude-opus-4-5" {
+		t.Fatalf("meta: %q %q %q", s.AITitle, s.Branch, s.Model)
+	}
+	if s.Turns != 1 || len(s.Todos) != 3 || s.Todos[0].Status != "completed" {
+		t.Fatalf("turns %d todos %+v", s.Turns, s.Todos)
+	}
+	if got := s.Chat[len(s.Chat)-1].Text; got != "Fixed the ledger test. Ready for review?" {
+		t.Fatalf("last chat %q", got)
+	}
+	if s.ActiveSec != 60 {
+		t.Fatalf("active %v", s.ActiveSec)
+	}
+	for _, m := range s.Chat {
+		if m.Text == "subagent noise" {
+			t.Fatal("sidechain leaked into chat")
+		}
+	}
+}
+
+func TestIncrementalAppend(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "s.jsonl")
+	all, _ := os.ReadFile("testdata/session.jsonl")
+	cut := len(all) / 2
+	_ = os.WriteFile(p, all[:cut], 0o644) // ends mid-line
+	s := newSession(p)
+	_, _ = s.Update()
+	f, _ := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0o644)
+	_, _ = f.Write(all[cut:])
+	f.Close()
+	_, _ = s.Update()
+	ref := newSession("testdata/session.jsonl")
+	_, _ = ref.Update()
+	if s.Usage() != ref.Usage() || s.Turns != ref.Turns || len(s.Chat) != len(ref.Chat) {
+		t.Fatalf("incremental %+v vs full %+v", s.Usage(), ref.Usage())
+	}
+}
+
+func TestStatusFromHooks(t *testing.T) {
+	s := newSession("testdata/session.jsonl")
+	_, _ = s.Update()
+	now := s.LastTS.Add(30 * time.Second)
+	cases := []struct {
+		ev   Event
+		want string
+		need bool
+	}{
+		{Event{TS: s.LastTS, Event: "PreToolUse"}, "working", false},
+		{Event{TS: s.LastTS, Event: "Stop"}, "review", false},
+		{Event{TS: s.LastTS, Event: "Notification", Message: "Claude needs your permission to use Bash"}, "working", true},
+		{Event{TS: s.LastTS, Event: "Notification", Message: "Claude is waiting for your input"}, "review", false},
+		{Event{TS: s.LastTS, Event: "SessionEnd"}, "done", false},
+	}
+	for _, c := range cases {
+		ev := c.ev
+		got, pending := deriveStatus(s, &ev, now)
+		if got != c.want || (pending != nil) != c.need {
+			t.Errorf("%s/%q → %s pending=%v", ev.Event, ev.Message, got, pending)
+		}
+	}
+}
