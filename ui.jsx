@@ -664,31 +664,80 @@ function fmtDur(sec) {
 }
 
 /* what the agent is doing right now, from Claude Code hooks (transcript guess without them) */
-const PHASES = {
-  prompt:     { label: "prompt sent",  tip: "prompt sent, model is thinking", d: ["M22 2L11 13", "M22 2l-7 20-4-9-9-4z"] },
-  tool:       { label: "tool",         tip: "running a tool", d: ["M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"] },
-  thinking:   { label: "thinking",     tip: "reading the tool result", d: ["M12 3v3", "M12 18v3", "M3 12h3", "M18 12h3", "M5.6 5.6l2.1 2.1", "M16.3 16.3l2.1 2.1", "M5.6 18.4l2.1-2.1", "M16.3 7.7l2.1-2.1"] },
-  permission: { label: "permission",   tip: "waiting for your approval", d: ["M7 11V7a5 5 0 0 1 10 0v4", "M5 11h14v10H5z"] },
-  done:       { label: "your move",    tip: "turn finished, waiting for you", d: ["M5 12l5 5L20 7"] },
-  ended:      { label: "ended",        tip: "session closed", d: ["M6 6h12v12H6z"] },
-  stalled:    { label: "stalled",      tip: "no activity for a while mid-turn, or the last tool failed", d: ["M12 9v4", "M12 17h.01", "M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"] },
+const ICON = {
+  send:     ["M22 2L11 13", "M22 2l-7 20-4-9-9-4z"],
+  terminal: ["M4 4h16v16H4z", "M8 9l3 3-3 3", "M13 15h3"],
+  file:     ["M14 3H6v18h12V7z", "M14 3v4h4", "M9 13h6", "M9 17h4"],
+  pencil:   ["M12 20h9", "M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"],
+  search:   ["M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z", "M21 21l-4.3-4.3"],
+  globe:    ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", "M3 12h18", "M12 3c3 3 3 15 0 18", "M12 3c-3 3-3 15 0 18"],
+  agents:   ["M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M2 21v-1a7 7 0 0 1 14 0v1", "M16 3.1a4 4 0 0 1 0 7.8", "M22 21v-1a7 7 0 0 0-4-6.3"],
+  todo:     ["M10 6h10", "M10 12h10", "M10 18h10", "M4 6l1.5 1.5L8 5", "M4 12l1.5 1.5L8 11", "M4 18l1.5 1.5L8 17"],
+  plug:     ["M9 2v6", "M15 2v6", "M6 8h12v4a6 6 0 0 1-12 0z", "M12 18v4"],
+  cog:      ["M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M12 2v3", "M12 19v3", "M2 12h3", "M19 12h3", "M4.9 4.9l2.1 2.1", "M17 17l2.1 2.1", "M4.9 19.1L7 17", "M17 7l2.1-2.1"],
+  dots:     ["M5 12h.01", "M12 12h.01", "M19 12h.01"],
+  hand:     ["M18 11V6a2 2 0 0 0-4 0v5", "M14 10V4a2 2 0 0 0-4 0v6", "M10 10.5V6a2 2 0 0 0-4 0v8a8 8 0 0 0 16 0v-3a2 2 0 0 0-4 0"],
+  check:    ["M5 12l5 5L20 7"],
+  stop:     ["M6 6h12v12H6z"],
+  alert:    ["M12 9v4", "M12 17h.01", "M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"],
 };
 
-function PhaseChip({ agent }) {
+function toolIcon(name) {
+  if (!name) return "cog";
+  if (name === "Bash") return "terminal";
+  if (name === "Read") return "file";
+  if (/^(Edit|MultiEdit|Write|NotebookEdit)$/.test(name)) return "pencil";
+  if (name === "Grep" || name === "Glob") return "search";
+  if (name === "WebFetch" || name === "WebSearch") return "globe";
+  if (name === "Task" || name === "Agent") return "agents";
+  if (name === "TodoWrite") return "todo";
+  if (name.startsWith("mcp__")) return "plug";
+  return "cog";
+}
+
+function toolLabel(name) {
+  if (!name) return "tool";
+  if (name.startsWith("mcp__")) return name.slice(5).replace("__", " \u00b7 ");
+  return name.toLowerCase();
+}
+
+const PHASES = {
+  prompt:     { label: "prompt sent",    icon: "send",  tip: "prompt sent, the model is working on it" },
+  tool:       { label: null,             icon: null,    tip: "running a tool" },
+  thinking:   { label: "thinking",       icon: "dots",  tip: "reading the tool result" },
+  permission: { label: "needs approval", icon: "hand",  tip: "waiting for you to approve a tool call" },
+  done:       { label: "your move",      icon: "check", tip: "turn finished, waiting for you" },
+  ended:      { label: "ended",          icon: "stop",  tip: "session closed" },
+  stalled:    { label: "stalled",        icon: "alert", tip: "silent mid-turn for a while, or the last tool failed" },
+};
+
+function Icon({ name }) {
+  return React.createElement("svg", { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.1, strokeLinecap: "round", strokeLinejoin: "round" },
+    (ICON[name] || ICON.cog).map((d, i) => React.createElement("path", { key: i, d })));
+}
+
+/* one line: [icon what] the call itself — `$ go test ./...`, the file, the pattern */
+function PhaseLine({ agent }) {
   const p = PHASES[agent.phase];
   if (!p) return null;
-  const label = agent.phase === "tool" && agent.phaseTool ? agent.phaseTool : p.label;
-  const tip = p.tip + (agent.phaseCmd ? ": " + agent.phaseCmd : "") + (window.LIVE_HOOKS ? "" : " (guessed — install hooks for exact status)");
-  return React.createElement("span", { className: "phase ph-" + agent.phase, title: tip },
-    React.createElement("svg", { width: 12, height: 12, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round" },
-      p.d.map((d, i) => React.createElement("path", { key: i, d }))),
-    label);
+  const isTool = agent.phase === "tool";
+  const icon = isTool ? toolIcon(agent.phaseTool) : p.icon;
+  const label = isTool ? toolLabel(agent.phaseTool) : p.label;
+  let arg = agent.phaseArg || "";
+  if (arg && agent.phaseTool === "Bash") arg = "$ " + arg;
+  if (agent.phase === "permission" && agent.phaseTool) arg = toolLabel(agent.phaseTool) + "  " + arg;
+  const tip = (isTool ? "running " + (agent.phaseTool || "a tool") : p.tip) + (arg ? "\n" + arg : "") +
+    (window.LIVE_HOOKS ? "" : "\n(guessed from the transcript: install hooks for exact status)");
+  return React.createElement("div", { className: "phase-line ph-" + agent.phase, title: tip },
+    React.createElement("span", { className: "phase" }, React.createElement(Icon, { name: icon }), label),
+    arg && React.createElement("code", { className: "phase-arg" }, arg));
 }
 
 function LiveStats({ agent }) {
   const pct = agent.todosTotal ? Math.round((agent.todosDone / agent.todosTotal) * 100) : 0;
-  return React.createElement("div", { className: "card-live" },
-    React.createElement(PhaseChip, { agent }),
+  return React.createElement(React.Fragment, null,
+   React.createElement(PhaseLine, { agent }),
+   React.createElement("div", { className: "card-live" },
     React.createElement("span", { title: "estimated API cost of this session (prices.json to adjust)" }, "\u2248$" + (agent.cost || 0).toFixed(2)),
     React.createElement("span", { title: "active time: gaps under 2 min between transcript entries" }, fmtDur(agent.activeSec)),
     React.createElement("span", { title: "tokens in / out (cache read " + window.fmtTok(agent.cacheRead || 0) + ")" },
@@ -696,12 +745,12 @@ function LiveStats({ agent }) {
     agent.todosTotal > 0 && React.createElement("span", { className: "todo", title: "todos from the agent's TodoWrite list" },
       React.createElement("i", { className: "todo-bar" }, React.createElement("b", { style: { width: pct + "%" } })),
       agent.todosDone + "/" + agent.todosTotal)
-  );
+  ));
 }
 
 window.AgentCard = AgentCard;
 window.fmtDur = fmtDur;
-window.PhaseChip = PhaseChip;
+window.PhaseLine = PhaseLine;
 window.MD = MD;
 window.DeleteModal = DeleteModal;
 window.ClaudeStatus = ClaudeStatus;

@@ -8,11 +8,33 @@
 (function () {
   if (!/^https?:/.test(location.protocol)) return;
 
+  // inside Telegram: sign in with the Mini App's signed initData (sets the cookie)
+  const tg = window.Telegram && window.Telegram.WebApp;
+  if (tg && tg.initData) {
+    try {
+      const l = new XMLHttpRequest();
+      l.open("POST", "/api/tg-login", false);
+      l.setRequestHeader("Content-Type", "application/json");
+      l.send(JSON.stringify({ initData: tg.initData }));
+      tg.ready();
+      tg.expand();
+    } catch (e) {}
+    document.documentElement.classList.add("in-telegram");
+  }
+
   // synchronous on purpose: app.jsx reads SEED_AGENTS once, at first render
   try {
     const x = new XMLHttpRequest();
     x.open("GET", "/api/agents", false);
     x.send();
+    if (x.status === 401 || x.status === 403) {
+      document.addEventListener("DOMContentLoaded", () => {
+        document.body.innerHTML = '<div style="font:14px/1.5 monospace;padding:32px;color:#c2cbd4;background:#0b0d10;min-height:100vh">' +
+          "suparagent: no access.<br>Open the link with <b>?token=…</b> printed by <code>suparagent</code>, or the board from the Telegram bot.</div>";
+      });
+      window.SEED_AGENTS = [];
+      return;
+    }
     if (x.status !== 200) return;
     const data = JSON.parse(x.responseText);
     if (!data || !Array.isArray(data.agents)) return;

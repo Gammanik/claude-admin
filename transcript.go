@@ -68,6 +68,7 @@ type Session struct {
 	LastToolError bool
 	LastToolUse   bool   // last main-thread assistant line ended with a tool_use
 	LastTool      string // name of that tool
+	LastToolArg   string // its main argument: command, file, pattern, url…
 }
 
 const (
@@ -279,7 +280,7 @@ func (s *Session) handleAssistant(raw json.RawMessage) {
 			s.LastKind, s.LastToolUse = "assistant", false
 		case "tool_use":
 			s.pushReasoning(toolLine(bl.Name, bl.Input))
-			s.LastTool = bl.Name
+			s.LastTool, s.LastToolArg = bl.Name, toolArg(bl.Name, bl.Input)
 			if bl.Name == "TodoWrite" {
 				var in struct {
 					Todos []Todo `json:"todos"`
@@ -407,6 +408,42 @@ func toolLine(name string, input json.RawMessage) string {
 		return "→ search " + firstLine(str("query"), 80)
 	}
 	return "→ " + name
+}
+
+// toolArg is the one argument worth showing on a card for a tool call.
+func toolArg(name string, input json.RawMessage) string {
+	var in map[string]any
+	if json.Unmarshal(input, &in) != nil {
+		return ""
+	}
+	str := func(k string) string { v, _ := in[k].(string); return v }
+	switch name {
+	case "Bash":
+		return firstLine(str("command"), 200)
+	case "Read", "Write", "Edit", "MultiEdit", "NotebookEdit":
+		return shortPath(firstNonEmpty(str("file_path"), str("notebook_path")))
+	case "Grep":
+		if p := str("path"); p != "" {
+			return firstLine(str("pattern"), 120) + "  in " + shortPath(p)
+		}
+		return firstLine(str("pattern"), 160)
+	case "Glob":
+		return firstLine(str("pattern"), 160)
+	case "WebFetch":
+		return firstLine(str("url"), 200)
+	case "WebSearch":
+		return firstLine(str("query"), 200)
+	case "Task", "Agent":
+		return firstLine(firstNonEmpty(str("description"), str("prompt")), 160)
+	case "TodoWrite":
+		return ""
+	}
+	for _, k := range []string{"command", "query", "url", "path", "file_path", "name", "title"} { // MCP and others: first obvious string
+		if v := str(k); v != "" {
+			return firstLine(v, 160)
+		}
+	}
+	return ""
 }
 
 func firstLine(s string, max int) string {

@@ -1,7 +1,12 @@
 package main
 
 import (
+	"encoding/hex"
+	"net/url"
 	"os"
+	"sort"
+	"strconv"
+	"strings"
 	"path/filepath"
 	"testing"
 	"time"
@@ -100,7 +105,7 @@ func TestPhase(t *testing.T) {
 	for _, c := range cases {
 		ev := c.ev
 		st, _ := deriveStatus(s, &ev, now)
-		ph, tool := derivePhase(s, &ev, st, now)
+		ph, tool, _ := derivePhase(s, &ev, nil, st, now)
 		if ph != c.phase || tool != c.tol {
 			t.Errorf("%s → %s/%s, want %s/%s", ev.Event, ph, tool, c.phase, c.tol)
 		}
@@ -109,7 +114,41 @@ func TestPhase(t *testing.T) {
 	ev := Event{TS: s.LastTS, Event: "PreToolUse", Tool: "Bash"}
 	late := s.LastTS.Add(20 * time.Minute)
 	st, _ := deriveStatus(s, &ev, late)
-	if ph, _ := derivePhase(s, &ev, st, late); ph != "stalled" {
+	if ph, _, _ := derivePhase(s, &ev, nil, st, late); ph != "stalled" {
 		t.Errorf("stale tool → %s", ph)
+	}
+}
+
+func TestTelegramInitData(t *testing.T) {
+	tg := &Telegram{token: "123:ABC", Owner: 42, phases: map[string]string{}}
+	sign := func(vals url.Values) string {
+		keys := make([]string, 0)
+		for k := range vals {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		var lines []string
+		for _, k := range keys {
+			lines = append(lines, k+"="+vals.Get(k))
+		}
+		secret := hmacSHA256([]byte("WebAppData"), []byte(tg.token))
+		vals.Set("hash", hex.EncodeToString(hmacSHA256(secret, []byte(strings.Join(lines, "\n")))))
+		return vals.Encode()
+	}
+	now := strconv.FormatInt(time.Now().Unix(), 10)
+	good := sign(url.Values{"auth_date": {now}, "user": {`{"id":42,"first_name":"Nick"}`}, "query_id": {"q"}})
+	if !tg.ValidInitData(good) {
+		t.Fatal("valid initData rejected")
+	}
+	other := sign(url.Values{"auth_date": {now}, "user": {`{"id":7}`}})
+	if tg.ValidInitData(other) {
+		t.Fatal("non-owner accepted")
+	}
+	if tg.ValidInitData(strings.Replace(good, "Nick", "Eve", 1)) {
+		t.Fatal("tampered initData accepted")
+	}
+	old := sign(url.Values{"auth_date": {"1000"}, "user": {`{"id":42}`}})
+	if tg.ValidInitData(old) {
+		t.Fatal("stale initData accepted")
 	}
 }

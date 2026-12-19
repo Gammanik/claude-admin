@@ -27,6 +27,7 @@ type Event struct {
 	Kind    string    `json:"kind,omitempty"` // notification_type, when Claude Code sends it
 	Tool    string    `json:"tool,omitempty"`
 	Command string    `json:"command,omitempty"`
+	Arg     string    `json:"arg,omitempty"` // main argument of the tool call
 }
 
 const maxEventsFile = 50 << 20
@@ -47,12 +48,10 @@ func runHook(dataDir string) {
 		return
 	}
 	ev := Event{TS: time.Now().UTC(), Event: in.Event, Session: in.Session, CWD: in.CWD, Message: firstLine(in.Message, 300), Kind: in.Kind, Tool: in.Tool}
-	if in.Tool == "Bash" {
-		var ti struct {
-			Command string `json:"command"`
-		}
-		if json.Unmarshal(in.Input, &ti) == nil {
-			ev.Command = firstLine(ti.Command, 300)
+	if in.Tool != "" {
+		ev.Arg = toolArg(in.Tool, in.Input)
+		if in.Tool == "Bash" {
+			ev.Command = ev.Arg
 		}
 	}
 	b, _ := json.Marshal(ev)
@@ -75,11 +74,11 @@ type EventStore struct {
 	offset  int64
 	partial []byte
 	last    map[string]Event // session → latest event
-	working map[string]time.Time
+	lastPre map[string]Event // session → latest PreToolUse (what a permission prompt is about)
 }
 
 func newEventStore(dataDir string) *EventStore {
-	return &EventStore{path: filepath.Join(dataDir, "events.jsonl"), last: map[string]Event{}, working: map[string]time.Time{}}
+	return &EventStore{path: filepath.Join(dataDir, "events.jsonl"), last: map[string]Event{}, lastPre: map[string]Event{}}
 }
 
 // Update reads appended events; returns true when anything new arrived.
@@ -120,6 +119,9 @@ func (e *EventStore) Update() bool {
 			continue
 		}
 		e.last[ev.Session] = ev
+		if ev.Event == "PreToolUse" {
+			e.lastPre[ev.Session] = ev
+		}
 		changed = true
 	}
 	return changed
@@ -129,6 +131,13 @@ func (e *EventStore) Last(session string) (Event, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	ev, ok := e.last[session]
+	return ev, ok
+}
+
+func (e *EventStore) LastPre(session string) (Event, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	ev, ok := e.lastPre[session]
 	return ev, ok
 }
 
@@ -201,7 +210,7 @@ func maxTime(a, b time.Time) time.Time {
 // prompt (prompt sent, model thinking) · tool (running a tool) · thinking (tool done,
 // model reading the result) · permission (waiting for your approval) · done (turn
 // finished, your move) · ended (session closed) · stalled (working, but silent >15 min).
-func derivePhase(s *Session, ev *Event, status string, now time.Time) (phase, tool string) {
+func derivePhase(s *Session, ev *Event, pre *Event, status string, now time.Time) (phase, tool, arg string) {
 	last := s.LastTS
 	if last.IsZero() {
 		last = s.modTime
@@ -211,13 +220,15 @@ func derivePhase(s *Session, ev *Event, status string, now time.Time) (phase, to
 		case "UserPromptSubmit":
 			phase = "prompt"
 		case "PreToolUse":
-			phase, tool = "tool", ev.Tool
+			phase, tool, arg = "tool", ev.Tool, ev.Arg
 		case "PostToolUse", "SubagentStop", "PreCompact":
 			phase = "thinking"
 		case "Notification":
 			phase = "permission"
 			if status == "review" {
 				phase = "done"
+			} else if pre != nil && ev.TS.Sub(pre.TS) < 10*time.Minute {
+				tool, arg = pre.Tool, pre.Arg // the call that is waiting for approval
 			}
 		case "Stop":
 			phase = "done"
@@ -230,28 +241,28 @@ func derivePhase(s *Session, ev *Event, status string, now time.Time) (phase, to
 			phase = "stalled"
 		}
 		if phase != "" {
-			return phase, tool
+			return phase, tool, arg
 		}
 	}
 	switch status {
 	case "done":
-		return "ended", ""
+		return "ended", "", ""
 	case "review":
-		return "done", ""
+		return "done", "", ""
 	case "error":
-		return "stalled", ""
+		return "stalled", s.LastTool, s.LastToolArg
 	case "working":
 		switch {
 		case s.LastKind == "user":
-			return "prompt", ""
+			return "prompt", "", ""
 		case s.LastToolUse:
-			return "tool", s.LastTool
+			return "tool", s.LastTool, s.LastToolArg
 		default:
-			return "thinking", ""
+			return "thinking", "", ""
 		}
 	}
 	if s.LastToolUse || s.LastKind == "user" || s.LastKind == "tool_result" {
-		return "stalled", ""
+		return "stalled", "", ""
 	}
-	return "done", ""
+	return "done", "", ""
 }

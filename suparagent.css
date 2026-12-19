@@ -194,3 +194,7 @@
 /* ---- live mode (Go server): hide mock-only widgets — no local source for plan limits, guard not wired yet ---- */
 .live .usage { display: none; }
 .live .supa-bar, .live .supa-panel, .live .supa-deleg { display: none; }
+@media (max-width: 640px) {
+  .phase-line { align-items: flex-start; }
+  .phase-line .phase-arg { white-space: normal; word-break: break-all; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+}

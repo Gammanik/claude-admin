@@ -643,14 +643,17 @@
 .card-live .todo-bar { display: inline-block; width: 38px; height: 4px; border-radius: 2px; background: var(--border-2); overflow: hidden; }
 .card-live .todo-bar b { display: block; height: 100%; background: var(--accent); }
 
-/* ---- phase chip: what the agent is doing right now ---- */
-.card-live .phase { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 5px; border-radius: 9px; border: 1px solid var(--border-2); color: var(--text-dim); font-weight: 600; }
-.card-live .phase svg { flex: none; }
-.card-live .ph-prompt, .card-live .ph-tool, .card-live .ph-thinking { color: var(--accent); border-color: var(--accent-dim); }
-.card-live .ph-thinking svg { animation: ph-spin 2.4s linear infinite; }
-.card-live .ph-permission { color: var(--waiting); border-color: var(--waiting); background: color-mix(in srgb, var(--waiting) 12%, transparent); }
-.card-live .ph-done { color: var(--text); border-color: var(--text-dim); }
-.card-live .ph-ended { color: var(--done); }
-.card-live .ph-stalled { color: var(--red, #ef4444); border-color: color-mix(in srgb, var(--red, #ef4444) 50%, transparent); }
-@keyframes ph-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .card-live .ph-thinking svg { animation: none; } }
+/* ---- phase line: what the agent is doing right now + the call itself ---- */
+.phase-line { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 7px; font-size: 11px; color: var(--text-dim); }
+.phase-line .phase { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px 2px 6px; border-radius: 9px; border: 1px solid var(--border-2); font-weight: 600; }
+.phase-line .phase svg { flex: none; }
+.phase-line .phase-arg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11px; color: var(--text); opacity: 0.85; }
+.ph-prompt .phase, .ph-tool .phase, .ph-thinking .phase { color: var(--accent); border-color: var(--accent-dim); }
+.ph-thinking .phase svg { animation: ph-pulse 1.4s ease-in-out infinite; }
+.ph-permission .phase { color: var(--waiting); border-color: var(--waiting); background: color-mix(in srgb, var(--waiting) 12%, transparent); }
+.ph-permission .phase-arg { color: var(--waiting); opacity: 1; }
+.ph-done .phase { color: var(--text); border-color: var(--text-dim); }
+.ph-ended .phase { color: var(--done); }
+.ph-stalled .phase { color: #ef4444; border-color: color-mix(in srgb, #ef4444 50%, transparent); }
+@keyframes ph-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .ph-thinking .phase svg { animation: none; } }

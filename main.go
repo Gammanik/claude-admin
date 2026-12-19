@@ -8,7 +8,9 @@
 package main
 
 import (
+	"crypto/rand"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -19,6 +21,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 //go:embed *.html *.jsx *.js *.css *.webmanifest *.svg
@@ -45,7 +48,9 @@ func main() {
 	root := fsFlags.String("root", ".", "frontend directory for --dev")
 	open := fsFlags.Bool("open", false, "open the browser")
 	write := fsFlags.Bool("write", false, "install-hooks: write into settings.json")
-	token := fsFlags.String("token", os.Getenv("SUPARAGENT_TOKEN"), "require this token (needed when --addr is not loopback)")
+	token := fsFlags.String("token", os.Getenv("SUPARAGENT_TOKEN"), "require this token for the API (generated when --public-url is set)")
+	publicURL := fsFlags.String("public-url", os.Getenv("SUPARAGENT_PUBLIC_URL"), "public https URL of this board (e.g. from `tailscale funnel`)")
+	tgToken := fsFlags.String("tg-bot-token", os.Getenv("SUPARAGENT_TG_TOKEN"), "Telegram bot token from @BotFather: Mini App + notifications")
 	_ = fsFlags.Parse(args)
 	dataDir := filepath.Join(*dir, "suparagent")
 
@@ -60,12 +65,15 @@ func main() {
 		if *open {
 			go openBrowser("http://" + *addr)
 		}
+		if *token == "" && (*publicURL != "" || *tgToken != "") {
+			*token = loadOrCreateToken(dataDir) // a public URL forwards to localhost: loopback alone protects nothing
+		}
 		if *token == "" && !isLoopback(*addr) {
 			log.Fatalf("refusing to listen on %s without --token (or SUPARAGENT_TOKEN): transcripts contain your code", *addr)
 		}
 		_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 		_ = mime.AddExtensionType(".jsx", "text/javascript")
-		cfg := Config{Addr: *addr, ClaudeDir: *dir, DataDir: dataDir, Days: *days, Dev: *dev, Root: *root, Token: *token}
+		cfg := Config{Addr: *addr, ClaudeDir: *dir, DataDir: dataDir, Days: *days, Dev: *dev, Root: *root, Token: *token, PublicURL: *publicURL, TgToken: *tgToken}
 		log.Fatal(serve(cfg, static))
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q (serve | install-hooks | hook)\n", cmd)
@@ -137,6 +145,24 @@ func hasCommand(list []any, command string) bool {
 		}
 	}
 	return false
+}
+
+// loadOrCreateToken keeps one random token in the data dir, so phone links survive restarts.
+func loadOrCreateToken(dataDir string) string {
+	path := filepath.Join(dataDir, "token")
+	if raw, err := os.ReadFile(path); err == nil && len(strings.TrimSpace(string(raw))) >= 16 {
+		return strings.TrimSpace(string(raw))
+	}
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		log.Fatal(err)
+	}
+	t := hex.EncodeToString(b)
+	_ = os.MkdirAll(dataDir, 0o755)
+	if err := os.WriteFile(path, []byte(t+"\n"), 0o600); err != nil {
+		log.Fatal(err)
+	}
+	return t
 }
 
 func isLoopback(addr string) bool {

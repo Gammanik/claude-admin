@@ -22,7 +22,9 @@ type Config struct {
 	Days      int
 	Dev       bool
 	Root      string // static root on disk (dev mode)
-	Token     string // when set, every request needs it (cookie, ?token= or Bearer)
+	Token     string // when set, every /api request needs it (cookie, ?token= or Bearer)
+	PublicURL string // public https URL (Tailscale Funnel…) for the Telegram Mini App
+	TgToken   string // Telegram bot token from @BotFather
 }
 
 /* ---------------- board: the only state we own ---------------- */
@@ -196,11 +198,11 @@ func (st *Store) Agents() []map[string]any {
 		if pending != nil && evp != nil && evp.Command != "" {
 			pending["command"] = evp.Command
 		}
-		phase, phaseTool := derivePhase(s, evp, status, now)
-		phaseCmd := ""
-		if evp != nil && phase == "tool" {
-			phaseCmd = evp.Command
+		var prep *Event
+		if pre, ok := st.events.LastPre(s.ID); ok {
+			prep = &pre
 		}
+		phase, phaseTool, phaseArg := derivePhase(s, evp, prep, status, now)
 
 		repo := filepath.Base(s.CWD)
 		if s.CWD == "" {
@@ -242,7 +244,7 @@ func (st *Store) Agents() []map[string]any {
 			"id": s.ID, "name": s.ID[:min(8, len(s.ID))], "title": title, "summary": summary,
 			"av": colorFor(repo), "repo": repo, "branch": s.Branch, "cwd": s.CWD, "model": s.Model,
 			"col": col, "status": status, "pending": pending,
-			"phase": phase, "phaseTool": phaseTool, "phaseCmd": phaseCmd,
+			"phase": phase, "phaseTool": phaseTool, "phaseArg": phaseArg,
 			"turns": s.Turns, "ctx": ctx,
 			"tokIn": u.In + u.CacheWrite, "tokOut": u.Out, "cacheRead": u.CacheRead,
 			"cost": costUSD(s.Model, u, st.prices), "activeSec": int(s.ActiveSec),
@@ -326,11 +328,21 @@ func serve(cfg Config, static fs.FS) error {
 		return map[string]any{"agents": st.Agents(), "hooks": st.events.HasAny()}
 	}
 
+	var tg *Telegram
+	if cfg.TgToken != "" {
+		tg = newTelegram(cfg.TgToken, cfg.PublicURL, cfg.DataDir)
+		tg.Start()
+	}
+
 	go func() {
 		lastPush := time.Now()
 		for range time.Tick(time.Second) {
 			if st.Poll() || time.Since(lastPush) > 15*time.Second {
-				hub.send(sseMsg("agents", snapshot()))
+				snap := snapshot()
+				hub.send(sseMsg("agents", snap))
+				if tg != nil {
+					tg.OnSnapshot(snap["agents"].([]map[string]any))
+				}
 				lastPush = time.Now()
 			}
 		}
@@ -370,6 +382,7 @@ func serve(cfg Config, static fs.FS) error {
 			}
 		}
 	})
+	mux.HandleFunc("/api/tg-login", tgLogin(tg, cfg.Token))
 	mux.HandleFunc("/api/board", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "POST only", 405)
@@ -422,6 +435,9 @@ func serve(cfg Config, static fs.FS) error {
 	if cfg.Token != "" {
 		handler = requireToken(cfg.Token, mux)
 	}
+	if cfg.PublicURL != "" && cfg.Token != "" {
+		log.Printf("phone / browser: %s/?token=%s", strings.TrimRight(cfg.PublicURL, "/"), cfg.Token)
+	}
 	log.Printf("suparagent → http://%s  (claude dir %s, last %d days%s)", cfg.Addr, cfg.ClaudeDir, cfg.Days, map[bool]string{true: ", dev: live reload", false: ""}[cfg.Dev])
 	return http.ListenAndServe(cfg.Addr, handler)
 }
@@ -437,6 +453,10 @@ func requireToken(token string, next http.Handler) http.Handler {
 			qs.Del("token")
 			u.RawQuery = qs.Encode()
 			http.Redirect(w, r, u.RequestURI(), http.StatusFound)
+			return
+		}
+		if !strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/api/tg-login" {
+			next.ServeHTTP(w, r)
 			return
 		}
 		if c, err := r.Cookie("sa_token"); err == nil && ok(c.Value) {
