@@ -189,7 +189,6 @@
   .board { scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
   .card { touch-action: manipulation; }
   .card-live { font-size: 11.5px; gap: 4px 12px; }
-  .hints { display: none; }
 }
 
 /* ---- live mode (Go server): hide mock-only widgets — no local source for plan limits, guard not wired yet ---- */

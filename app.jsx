@@ -636,23 +636,9 @@ function App() {
         </div>
       </div>
 
-      {/* ============ FOOTER HINTS ============ */}
-      <div className="hints" onClick={(e) => e.stopPropagation()}>
-        <span className="hint"><span className="k">h j k l</span>navigate</span>
-        <span className="hint"><span className="k">enter</span>open agent</span>
-        <span className="hint"><span className="k">esc</span>close</span>
-        <span className="hint"><span className="k">/</span>search</span>
-        <span className="hint"><span className="k">n</span>new agent</span>
-        <span className="hint"><span className="k">t</span>theme</span>
-        <span className="hint-spacer" />
-        <span className="hint">focus → <span className="sup">live reasoning</span></span>
-        <span className="hint"><span className="k">enter</span>open & reply</span>
-        <span className="hint">click status → <span className="sup">highlight same</span></span>
-      </div>
-
       {statusFilter && (
         <button className="filter-clear" onClick={() => setStatusFilter(null)}>
-          highlighting <b>{statusFilter}</b> · clear <span className="k">esc</span>
+          highlighting <b>{statusFilter}</b> · clear ×
         </button>
       )}
       {delTarget && React.createElement(DeleteModal, {
