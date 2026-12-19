@@ -13,13 +13,15 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"mime"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 )
 
-//go:embed *.html *.jsx *.js *.css
+//go:embed *.html *.jsx *.js *.css *.webmanifest *.svg
 var static embed.FS
 
 func main() {
@@ -43,6 +45,7 @@ func main() {
 	root := fsFlags.String("root", ".", "frontend directory for --dev")
 	open := fsFlags.Bool("open", false, "open the browser")
 	write := fsFlags.Bool("write", false, "install-hooks: write into settings.json")
+	token := fsFlags.String("token", os.Getenv("SUPARAGENT_TOKEN"), "require this token (needed when --addr is not loopback)")
 	_ = fsFlags.Parse(args)
 	dataDir := filepath.Join(*dir, "suparagent")
 
@@ -57,7 +60,12 @@ func main() {
 		if *open {
 			go openBrowser("http://" + *addr)
 		}
-		cfg := Config{Addr: *addr, ClaudeDir: *dir, DataDir: dataDir, Days: *days, Dev: *dev, Root: *root}
+		if *token == "" && !isLoopback(*addr) {
+			log.Fatalf("refusing to listen on %s without --token (or SUPARAGENT_TOKEN): transcripts contain your code", *addr)
+		}
+		_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
+		_ = mime.AddExtensionType(".jsx", "text/javascript")
+		cfg := Config{Addr: *addr, ClaudeDir: *dir, DataDir: dataDir, Days: *days, Dev: *dev, Root: *root, Token: *token}
 		log.Fatal(serve(cfg, static))
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q (serve | install-hooks | hook)\n", cmd)
@@ -129,6 +137,18 @@ func hasCommand(list []any, command string) bool {
 		}
 	}
 	return false
+}
+
+func isLoopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func openBrowser(url string) {

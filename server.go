@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"hash/fnv"
 	"io/fs"
@@ -21,6 +22,7 @@ type Config struct {
 	Days      int
 	Dev       bool
 	Root      string // static root on disk (dev mode)
+	Token     string // when set, every request needs it (cookie, ?token= or Bearer)
 }
 
 /* ---------------- board: the only state we own ---------------- */
@@ -410,8 +412,37 @@ func serve(cfg Config, static fs.FS) error {
 	}
 	mux.Handle("/", files)
 
+	var handler http.Handler = mux
+	if cfg.Token != "" {
+		handler = requireToken(cfg.Token, mux)
+	}
 	log.Printf("suparagent → http://%s  (claude dir %s, last %d days%s)", cfg.Addr, cfg.ClaudeDir, cfg.Days, map[bool]string{true: ", dev: live reload", false: ""}[cfg.Dev])
-	return http.ListenAndServe(cfg.Addr, mux)
+	return http.ListenAndServe(cfg.Addr, handler)
+}
+
+// requireToken: open https://host/?token=XYZ once on a device, the cookie keeps it signed in.
+func requireToken(token string, next http.Handler) http.Handler {
+	ok := func(v string) bool { return subtle.ConstantTimeCompare([]byte(v), []byte(token)) == 1 }
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if q := r.URL.Query().Get("token"); q != "" && ok(q) {
+			http.SetCookie(w, &http.Cookie{Name: "sa_token", Value: token, Path: "/", HttpOnly: true, Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", SameSite: http.SameSiteLaxMode, MaxAge: 365 * 24 * 3600})
+			u := *r.URL
+			qs := u.Query()
+			qs.Del("token")
+			u.RawQuery = qs.Encode()
+			http.Redirect(w, r, u.RequestURI(), http.StatusFound)
+			return
+		}
+		if c, err := r.Cookie("sa_token"); err == nil && ok(c.Value) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") && ok(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		http.Error(w, "suparagent: open this URL with ?token=…", http.StatusUnauthorized)
+	})
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
