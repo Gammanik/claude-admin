@@ -321,7 +321,6 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
             <h1>Topics</h1>
             <ViewSwitch view={view} onSwitch={onSwitch} theme={theme} onTheme={onTheme} />
             <button className="tp-add toggle" title="show / hide the agent panel (p)" onClick={() => setShown((v) => !v)}>{shown ? "hide panel" : "show panel"}</button>
-            <button className="tp-add" onClick={() => addTopic("")}>+ topic</button>
             {ungrouped.some((a) => a.repo) && <button className="tp-add" title="put ungrouped agents into topics named after their repo" onClick={groupByRepo}>group by repo</button>}
           </div>
           {kids("").map(topicBlock)}
