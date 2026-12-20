@@ -69,3 +69,20 @@
 .cmp-float:hover .cmp-dots { opacity: 1; }
 .cmp-w { position: absolute; top: 8px; bottom: 8px; right: -5px; width: 10px; cursor: ew-resize; touch-action: none; }
 body.cmp-moving, body.cmp-moving * { user-select: none; cursor: grabbing; }
+
+/* movable box: dots in the corner; once moved it floats where it was dropped */
+.cmp.movable { padding-left: 22px; }
+.cmp-move {
+  position: absolute; left: 6px; top: 9px; width: 10px; height: 14px; cursor: grab; touch-action: none; opacity: 0.35;
+  background: radial-gradient(circle, var(--text-faint) 1px, transparent 1.3px) 0 0 / 5px 5px;
+  transition: opacity var(--dur);
+}
+.cmp.movable:hover .cmp-move, .cmp.floating .cmp-move { opacity: 1; }
+.cmp.floating {
+  position: fixed; z-index: 60; margin: 0;
+  border-color: var(--border-2); border-radius: 12px; box-shadow: 0 10px 34px rgba(0, 0, 0, 0.35);
+}
+@media (max-width: 640px) {
+  .cmp.movable { padding-left: 12px; }
+  .cmp-move { display: none; }
+}

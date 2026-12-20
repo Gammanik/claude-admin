@@ -11,7 +11,7 @@ const { useState, useEffect, useRef } = React;
 
 const MIN = 38, AUTO_MAX = 220;
 
-function Composer({ value, onChange, onSend, onEmptyEnter, pendingActive, onOptNav, onOptAccept, autoFocus, registerFocus, inline, place, targets, target, onTarget, note }) {
+function Composer({ movable, value, onChange, onSend, onEmptyEnter, pendingActive, onOptNav, onOptAccept, autoFocus, registerFocus, inline, place, targets, target, onTarget, note }) {
   const ref = useRef(null);
   const key = "aa.composerH." + (place || "agent");
   const [h, setH] = useState(() => +localStorage.getItem(key) || 0);
@@ -92,6 +92,35 @@ function Composer({ value, onChange, onSend, onEmptyEnter, pendingActive, onOptN
   };
   const resetH = () => { setH(0); localStorage.removeItem(key); };
 
+  /* movable: the dots take the box out of the page to anywhere on screen; double click puts it back */
+  const posKey = "aa.cmpPos." + (place || "agent");
+  const boxRef = useRef(null);
+  const [pos, setPos] = useState(() => { try { return movable && JSON.parse(localStorage.getItem(posKey)); } catch (e) { return null; } });
+  const clamp = (p) => {
+    const w = Math.min(innerWidth - 16, Math.max(260, p.w));
+    return { w, x: Math.min(innerWidth - w - 8, Math.max(8, p.x)), b: Math.min(innerHeight - 60, Math.max(8, p.b)) };
+  };
+  const startMove = (e, width) => {
+    e.preventDefault();
+    const r = boxRef.current.getBoundingClientRect();
+    const p0 = pos || { x: r.left, b: innerHeight - r.bottom, w: r.width };
+    const x0 = e.clientX, y0 = e.clientY;
+    let last = p0;
+    const move = (ev) => {
+      const dx = ev.clientX - x0, dy = ev.clientY - y0;
+      last = clamp(width ? { ...p0, w: p0.w + dx } : { ...p0, x: p0.x + dx, b: p0.b - dy });
+      setPos(last);
+    };
+    const up = () => {
+      removeEventListener("pointermove", move); removeEventListener("pointerup", up);
+      document.body.classList.remove("cmp-moving");
+      localStorage.setItem(posKey, JSON.stringify(last));
+    };
+    document.body.classList.add("cmp-moving");
+    addEventListener("pointermove", move); addEventListener("pointerup", up);
+  };
+  const dock = () => { setPos(null); localStorage.removeItem(posKey); };
+
   const has = !!value.trim();
   const sendBtn = (
     <button className={"cmp-send" + (has ? " ready" : "")} title="send (Enter)" disabled={!has} onClick={send}>
@@ -106,8 +135,11 @@ function Composer({ value, onChange, onSend, onEmptyEnter, pendingActive, onOptN
   if (inline) return <div className="cmp cmp-inline">{input}{sendBtn}</div>;
 
   return (
-    <div className={"cmp" + (drag ? " dragging" : "") + (h ? " sized" : "")}>
+    <div ref={boxRef} className={"cmp" + (drag ? " dragging" : "") + (h ? " sized" : "") + (movable ? " movable" : "") + (pos ? " floating" : "")}
+      style={pos ? { left: pos.x, bottom: pos.b, width: pos.w } : null}>
       <div className="cmp-grip" onPointerDown={startDrag} onDoubleClick={resetH} title="drag to resize · double click: auto height" />
+      {movable && <span className="cmp-move" onPointerDown={(e) => startMove(e)} onDoubleClick={dock} title={pos ? "drag to move · double click: back in place" : "drag to move anywhere"} />}
+      {pos && <div className="cmp-w" onPointerDown={(e) => startMove(e, true)} title="drag for width" />}
       {targets && targets.length > 1 && (
         <label className="cmp-to">
           <span>to</span>
