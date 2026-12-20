@@ -284,13 +284,14 @@ function App() {
   }, []);
 
   const sendMessage = useCallback((agentId, text) => {
+    if (window.LIVE) {
+      const add = (m) => setAgents((prev) => prev.map((a) => a.id === agentId ? { ...a, chat: a.chat.concat([m]) } : a));
+      add({ who: "user", text });
+      window.liveSend(agentId, text).then((err) => { if (err) add({ who: "note", text: "not sent: " + err }); });
+      return;
+    }
     setAgents((prev) => prev.map((a) => {
       if (a.id !== agentId) return a;
-      if (window.LIVE) { // no writes into a live TTY: hand over the resume command instead
-        try { navigator.clipboard.writeText(a.resume); } catch (e) {}
-        const note = "Sending from the board isn't wired yet — resume command copied:\n\n`" + a.resume + "`";
-        return { ...a, chat: a.chat.concat([{ who: "user", text }, { who: "agent", text: note }]) };
-      }
       const reply = REPLIES[text.length % REPLIES.length];
       const chat = a.chat.concat([{ who: "user", text }, { who: "agent", text: reply }]);
       const promote = a.status === "thinking";

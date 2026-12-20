@@ -17,6 +17,7 @@
 
 /* ---------------- DARK ---------------- */
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg:           #0a0b0d;
   --bg-grad:      #0c0e11;
   --panel:        #111317;
@@ -53,6 +54,7 @@
 
 /* ---------------- LIGHT ---------------- */
 [data-theme="light"] {
+  color-scheme: light;
   --bg:           #fbfcfd;
   --bg-grad:      #f4f6f8;
   --panel:        #ffffff;
@@ -89,6 +91,7 @@
 
 /* ---------------- BEIGE (warm) ---------------- */
 [data-theme="beige"] {
+  color-scheme: light;
   --bg:           #efe6d2;
   --bg-grad:      #e8dec6;
   --panel:        #f6efde;
@@ -125,6 +128,7 @@
 
 * { box-sizing: border-box; }
 
+html { background: var(--bg); }
 html, body {
   margin: 0;
   height: 100%;

@@ -333,7 +333,8 @@ function AgentDetail({ agentId, agent, onClose }) {
   const built = useMemo(() => {
     if (base.fresh) return { convo: [], tail: null, reasoning: null };
     const t = [];
-    t.push({ who: "user", text: base.summary });
+    const c0 = (base.chat || [])[0];
+    if (!(c0 && c0.who === "user" && c0.text === base.summary)) t.push({ who: "user", text: base.summary });
     if (base.prs && base.prs.length) {
       const pr = base.prs[base.prs.length - 1];
       t.push({ who: "agent", text: "Pushed **" + pr.id + "** → `" + pr.base + "` · `+" + pr.additions + " −" + pr.deletions + "` across " + pr.files + " files · CI " + pr.checks + "." });
@@ -352,6 +353,19 @@ function AgentDetail({ agentId, agent, onClose }) {
   const [tail, setTail] = useState(built.tail);
   const [reasoning, setReasoning] = useState(built.reasoning);
   const [pending, setPending] = useState(base.pending || null);
+  const chatKey = window.LIVE ? (base.chat || []).length + "|" + ((base.chat || []).slice(-1)[0] || {}).text + "|" + !!base.pending : "";
+  const firstKey = useRef(chatKey);
+  useEffect(() => {
+    if (!window.LIVE || chatKey === firstKey.current) return;
+    firstKey.current = chatKey;
+    const c0 = (base.chat || [])[0];
+    const t = (c0 && c0.who === "user" && c0.text === base.summary ? [] : [{ who: "user", text: base.summary }]).concat(base.chat || []);
+    const end = !base.pending && t.length && t[t.length - 1].who === "agent";
+    setMsgs(end ? t.slice(0, -1) : t);
+    setTail(end ? { text: t[t.length - 1].text, animate: false } : null);
+    setReasoning((base.reasoning && base.reasoning.length) ? base.reasoning : null);
+    setPending(base.pending || null);
+  }, [chatKey]);
   const [writeOwn, setWriteOwn] = useState(false);
   const [selOpt, setSelOpt] = useState(() => {
     const opts = (base.pending && base.pending.options) || [];
@@ -693,6 +707,12 @@ function AgentDetail({ agentId, agent, onClose }) {
   };
 
   const send = (text) => {
+    if (window.LIVE) {
+      settleTail({ who: "user", text: text });
+      setTail(null); setRecap(null);
+      window.liveSend(base.id, text).then((err) => { if (err) setMsgs((m) => [...m, { who: "note", text: "not sent: " + err }]); });
+      return;
+    }
     settleTail({ who: "user", text: text });
     setTail(null); setRecap(null);
     setPending(null); setWriteOwn(false);

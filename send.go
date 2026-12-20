@@ -1,0 +1,132 @@
+package main
+
+// Sending a message from the board into a Claude Code session, the same way
+// typing it in the session would:
+//   - a background session (claude --bg / agent view): `claude attach` under a
+//     pseudo-terminal (expect) at the background pty's size (200x50: a resize
+//     redraws and drops keys typed meanwhile), wait for the screen to settle,
+//     paste the text, Enter, detach. A stopped one is brought back by attach.
+//     The text shows up in `claude agents` / attach.
+//   - a session nobody runs: `claude --bg --resume <id> <text>` continues it in
+//     the background under the same id.
+//   - an interactive session open in a terminal: refused, type there.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"os/exec"
+	"strings"
+	"sync"
+	"time"
+)
+
+var errInTerminal = errors.New("this session is open in a terminal: type there")
+
+type cliSession struct {
+	ID        string `json:"id"`
+	SessionID string `json:"sessionId"`
+	Kind      string `json:"kind"`
+	PID       int    `json:"pid"`
+}
+
+var sendLocks sync.Map // session id → *sync.Mutex
+
+// cleanEnv drops the variables of the Claude Code session the server may have
+// been started from: with them `claude` acts as that session's child.
+func cleanEnv() []string {
+	var out []string
+	for _, kv := range os.Environ() {
+		k := kv[:strings.IndexByte(kv, '=')+1]
+		if k == "CLAUDECODE=" || k == "CLAUDE_PID=" || k == "CLAUDE_JOB_DIR=" || k == "CLAUDE_EFFORT=" || strings.HasPrefix(k, "CLAUDE_CODE_") {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return append(out, "TERM=xterm-256color")
+}
+
+func claudeCmd(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	c := exec.CommandContext(ctx, "claude", args...)
+	c.Env = cleanEnv()
+	c.Dir = dir
+	return c
+}
+
+func findCLISession(sessionID string) (*cliSession, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	out, err := claudeCmd(ctx, "", "agents", "--json", "--all").Output()
+	if err != nil {
+		return nil, err
+	}
+	var list []cliSession
+	if err := json.Unmarshal(out, &list); err != nil {
+		return nil, err
+	}
+	for i := range list {
+		if list[i].SessionID == sessionID {
+			return &list[i], nil
+		}
+	}
+	return nil, nil
+}
+
+const attachScript = `
+set stty_init "rows 50 cols 200"
+log_user 0
+spawn claude attach $env(SA_ID)
+expect -timeout 20 "agents" {} eof { exit 3 }
+set timeout 1
+set end [expr {[clock milliseconds] + 3000}]
+expect -re ".+" { if {[clock milliseconds] < $end} exp_continue } timeout {}
+send -- "\x1b\[200~"
+send -- $env(SA_MSG)
+send -- "\x1b\[201~"
+sleep 0.5
+send -- "\r"
+sleep 1.5
+close
+wait
+`
+
+func sendToSession(sessionID, cwd, text string) error {
+	mu, _ := sendLocks.LoadOrStore(sessionID, &sync.Mutex{})
+	mu.(*sync.Mutex).Lock()
+	defer mu.(*sync.Mutex).Unlock()
+
+	cs, err := findCLISession(sessionID)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if cs != nil && cs.Kind == "background" {
+		c := exec.CommandContext(ctx, "expect", "-c", attachScript)
+		c.Env = append(cleanEnv(), "SA_ID="+cs.ID, "SA_MSG="+text)
+		c.Dir = cwd
+		if out, err := c.CombinedOutput(); err != nil {
+			return errors.New("claude attach: " + strings.TrimSpace(err.Error()+" "+string(out)))
+		}
+		return nil
+	}
+	if cs != nil && cs.PID != 0 {
+		return errInTerminal
+	}
+	if out, err := claudeCmd(ctx, cwd, "--bg", "--resume", sessionID, text).CombinedOutput(); err != nil {
+		return errors.New("claude --bg --resume: " + strings.TrimSpace(err.Error()+" "+string(out)))
+	}
+	return nil
+}
+
+func (st *Store) sessionCWD(id string) (string, bool) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for _, s := range st.sessions {
+		if s.ID == id {
+			return s.CWD, true
+		}
+	}
+	return "", false
+}

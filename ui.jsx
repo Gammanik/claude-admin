@@ -6,6 +6,14 @@
 (function () {
 const { useState, useEffect, useRef } = React;
 
+/* browser chrome and the iOS keyboard area follow the theme background */
+function syncThemeColor() {
+  const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+  if (bg) document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", bg));
+}
+new MutationObserver(syncThemeColor).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+syncThemeColor();
+
 function fmtAgo(s) {
   s = Math.floor(s);
   if (s < 0) s = 0;

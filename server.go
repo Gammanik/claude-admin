@@ -3,10 +3,12 @@ package main
 import (
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"hash/fnv"
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -420,6 +422,47 @@ func serve(cfg Config, static fs.FS) error {
 			return
 		}
 		hub.send(sseMsg("agents", snapshot()))
+		writeJSON(w, map[string]bool{"ok": true})
+	})
+
+	mux.HandleFunc("/api/send", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			http.Error(w, "POST application/json only", 405)
+			return
+		}
+		if o := r.Header.Get("Origin"); o != "" {
+			if u, err := url.Parse(o); err != nil || u.Host != r.Host {
+				http.Error(w, "cross-origin", 403)
+				return
+			}
+		}
+		var in struct {
+			ID   string `json:"id"`
+			Text string `json:"text"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil || in.ID == "" || strings.TrimSpace(in.Text) == "" {
+			http.Error(w, "bad request", 400)
+			return
+		}
+		cwd, ok := st.sessionCWD(in.ID)
+		if !ok {
+			http.Error(w, "unknown session", 404)
+			return
+		}
+		for _, a := range st.Agents() {
+			if p, _ := a["pending"].(map[string]any); a["id"] == in.ID && p != nil {
+				http.Error(w, "the agent is waiting for a permission answer: answer it in the session", 409)
+				return
+			}
+		}
+		if err := sendToSession(in.ID, cwd, in.Text); err != nil {
+			code := 500
+			if errors.Is(err, errInTerminal) {
+				code = 409
+			}
+			http.Error(w, err.Error(), code)
+			return
+		}
 		writeJSON(w, map[string]bool{"ok": true})
 	})
 
