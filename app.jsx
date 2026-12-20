@@ -366,7 +366,7 @@ function App() {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (openId) return;            // overlay handles its own keys
+      if (openId || view !== "board") return;   // overlay and the topics view handle their own keys
       const tag = (e.target.tagName || "").toLowerCase();
       const typing = tag === "input" || tag === "textarea";
       if (typing) {
@@ -392,15 +392,12 @@ function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [moveFocus, focusedId, statusFilter, startAgentIn, columns, openId, openAgent]);
+  }, [moveFocus, focusedId, statusFilter, startAgentIn, columns, openId, openAgent, view]);
 
   /* ------- render ------- */
   return (
     <div className="app" onClick={() => { setFocusedId(null); }}>
-      <div className="view-switch" onClick={(e) => e.stopPropagation()}>
-        <button className={view === "board" ? "on" : ""} onClick={() => switchView("board")}>Board</button>
-        <button className={view === "topics" ? "on" : ""} onClick={() => switchView("topics")}>Topics</button>
-      </div>
+      {view === "board" && window.ViewSwitch && React.createElement(window.ViewSwitch, { view, onSwitch: switchView })}
       {/* ============ BOARD ============ */}
       {view === "board" ? (
       <div className="board-wrap" ref={boardRef} onClick={(e) => e.stopPropagation()}>
@@ -433,7 +430,7 @@ function App() {
                   onDragEnd={() => { setDragCol(null); setOverCol(null); }}
                   onDragOver={(e) => { if (dragCol && dragCol !== col.id) e.preventDefault(); }}
                   onDrop={(e) => { if (dragCol) { e.preventDefault(); reorderCol(dragCol, col.id); setDragCol(null); } }}
-                  onDoubleClick={() => setEditingCol(col.id)}
+                  onClick={() => { if (editingCol !== col.id) toggleHide(col.id); }}
                 >
                   {editingCol === col.id ? (
                     <span className="col-name">
@@ -491,7 +488,7 @@ function App() {
           <button className="add-col" onClick={addCol}>+ add column</button>
         </div>
       </div>
-      ) : TopicsView ? React.createElement(TopicsView, { agents, now, onOpen: (id) => { setFocusedId(id); openAgent(id); } }) : null}
+      ) : TopicsView ? React.createElement(TopicsView, { agents, now, view, onSwitch: switchView }) : null}
 
       {statusFilter && (
         <button className="filter-clear" onClick={() => setStatusFilter(null)}>

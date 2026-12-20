@@ -1,12 +1,24 @@
-/* Topics view: nested, Notion-like groups of agents. Drag an agent onto a topic, drag a topic onto another to nest it,
-   tick several agents and group them into a new topic. State lives in board.json (topics + topicOf). */
+/* Topics view: nested, Notion-like groups of agents. Arrow keys walk the tree like the vault graph
+   (up/down: rows, left/right: fold or step out/in), the agent under the cursor opens in a docked panel
+   on the right (history + composer). Drag agents/topics to regroup, tick several to group them.
+   State lives in board.json (topics + topicOf). */
 (function () {
-const { useState, useEffect, useMemo } = React;
+const { useState, useEffect, useMemo, useRef } = React;
 const RANK = { needs: 0, error: 1, working: 2, thinking: 3, review: 4, done: 5 };
 const LABEL = { needs: "needs you", error: "error", working: "working", thinking: "thinking", review: "in review", done: "done" };
 const uid = () => "t" + Math.random().toString(36).slice(2, 9);
+const SIDE_KEY = "aa.sidePct";
 
-function TopicsView({ agents, now, onOpen }) {
+function ViewSwitch({ view, onSwitch }) {
+  return (
+    <div className="view-switch" onClick={(e) => e.stopPropagation()}>
+      <button className={view === "board" ? "on" : ""} onClick={() => onSwitch("board")}>Board</button>
+      <button className={view === "topics" ? "on" : ""} onClick={() => onSwitch("topics")}>Topics</button>
+    </div>
+  );
+}
+
+function TopicsView({ agents, now, view, onSwitch }) {
   const [topics, setTopics] = useState(window.SEED_TOPICS || []);
   const [of, setOf] = useState(window.SEED_TOPICOF || {});
   const [sel, setSel] = useState(() => new Set());
@@ -14,6 +26,10 @@ function TopicsView({ agents, now, onOpen }) {
   const [over, setOver] = useState(null);
   const [editing, setEditing] = useState(null);
   const [name, setName] = useState("");
+  const [cur, setCur] = useState(null);          // "t:<id>" | "a:<id>"
+  const [closed, setClosed] = useState(false);   // panel dismissed with Esc until the cursor moves
+  const [pct, setPct] = useState(() => { try { return Math.min(75, Math.max(25, parseFloat(localStorage.getItem(SIDE_KEY)) || 42)); } catch (e) { return 42; } });
+  const keyRef = useRef(null);
 
   useEffect(() => window.liveSubscribe
     ? window.liveSubscribe((_, d) => { if (d && d.topics) { setTopics(d.topics); setOf(d.topicOf || {}); } })
@@ -28,11 +44,22 @@ function TopicsView({ agents, now, onOpen }) {
   const subtree = (tid) => { const out = own(tid).slice(); kids(tid).forEach((k) => out.push(...subtree(k.id))); return out; };
   const isUnder = (tid, anc) => { let p = byId[tid] && byId[tid].parent; while (p) { if (p === anc) return true; p = byId[p] && byId[p].parent; } return false; };
 
+  /* visible rows in render order: the cursor walks this list */
+  const rows = [];
+  const walk = (pid, parentKey) => {
+    kids(pid).forEach((t) => {
+      const k = "t:" + t.id;
+      rows.push({ key: k, kind: "t", id: t.id, parent: parentKey, collapsed: !!t.collapsed });
+      if (!t.collapsed) { walk(t.id, k); own(t.id).forEach((a) => rows.push({ key: "a:" + a.id, kind: "a", id: a.id, parent: k })); }
+    });
+  };
+  walk("", null);
+  ungrouped.forEach((a) => rows.push({ key: "a:" + a.id, kind: "a", id: a.id, parent: null }));
+
   const rollup = (list) => {
     const n = {};
     list.forEach((a) => { const k = window.statusMeta(a).key; n[k] = (n[k] || 0) + 1; });
-    const key = Object.keys(n).sort((x, y) => RANK[x] - RANK[y])[0] || "done";
-    return { key, n, total: list.length };
+    return { n, total: list.length };
   };
 
   const upd = (id, patch) => commit(topics.map((t) => t.id === id ? { ...t, ...patch } : t), of);
@@ -71,13 +98,65 @@ function TopicsView({ agents, now, onOpen }) {
     setSel(new Set()); setName("");
   };
   const toggleSel = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const moveTo = (key) => { setCur(key); setClosed(false); };
+
+  /* keyboard: same feel as the vault graph */
+  keyRef.current = (e) => {
+    const t = e.target, tag = (t.tagName || "").toLowerCase();
+    if (tag === "textarea" || tag === "input" || t.isContentEditable) {
+      if (e.key === "Escape" && t.closest && t.closest(".tp-side")) { e.preventDefault(); t.blur(); }
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey || !rows.length) return;
+    const i = rows.findIndex((r) => r.key === cur), r = rows[i];
+    let next = null;
+    if (e.key === "ArrowDown") next = rows[i < 0 ? 0 : Math.min(rows.length - 1, i + 1)];
+    else if (e.key === "ArrowUp") next = rows[i < 0 ? rows.length - 1 : Math.max(0, i - 1)];
+    else if (e.key === "ArrowLeft" && r) {
+      if (r.kind === "t" && !r.collapsed) { upd(r.id, { collapsed: true }); e.preventDefault(); return; }
+      next = rows.find((x) => x.key === r.parent);
+    } else if (e.key === "ArrowRight" && r && r.kind === "t") {
+      if (r.collapsed) { upd(r.id, { collapsed: false }); e.preventDefault(); return; }
+      const n = rows[i + 1]; if (n && n.parent === r.key) next = n;
+    } else if (e.key === "Enter" && r) {
+      e.preventDefault();
+      if (r.kind === "t") upd(r.id, { collapsed: !r.collapsed });
+      else { const ta = document.querySelector(".tp-side textarea"); if (ta) ta.focus(); }
+      return;
+    } else if (e.key === "Escape") { if (cur && cur[0] === "a") { setClosed(true); e.preventDefault(); } return; }
+    else return;
+    e.preventDefault();
+    if (next) {
+      moveTo(next.key);
+      const el = document.querySelector('[data-row="' + next.key + '"]');
+      if (el) el.scrollIntoView({ block: "nearest" });
+    }
+  };
+  useEffect(() => {
+    const h = (e) => keyRef.current(e);
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, []);
+
+  /* resizable docked panel: one thin line */
+  const startResize = (e) => {
+    e.preventDefault();
+    const move = (ev) => setPct(Math.min(75, Math.max(25, (window.innerWidth - ev.clientX) / window.innerWidth * 100)));
+    const up = () => { window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); document.body.classList.remove("tp-resizing"); };
+    document.body.classList.add("tp-resizing");
+    window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
+  };
+  useEffect(() => { try { localStorage.setItem(SIDE_KEY, String(Math.round(pct * 10) / 10)); } catch (e) {} }, [pct]);
+
+  const openId = cur && cur[0] === "a" && !closed ? cur.slice(2) : null;
+  const openAgent = openId && agents.find((a) => a.id === openId);
 
   const agentRow = (a) => {
-    const m = window.statusMeta(a);
+    const m = window.statusMeta(a), key = "a:" + a.id;
     return (
-      <div key={a.id} className={"tp-agent" + (sel.has(a.id) ? " sel" : "")} draggable
+      <div key={a.id} data-row={key} className={"tp-agent" + (sel.has(a.id) ? " sel" : "") + (cur === key ? " cur" : "")} draggable
         onDragStart={() => setDrag({ kind: "agent", id: a.id })} onDragEnd={() => { setDrag(null); setOver(null); }}
-        onClick={() => onOpen(a.id)}>
+        onClick={() => moveTo(key)}>
         <input type="checkbox" checked={sel.has(a.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggleSel(a.id)} />
         <span className="tp-title">{a.title}</span>
         <span className="tp-sub">{a.repo}{a.branch ? " · " + a.branch : ""}</span>
@@ -87,13 +166,13 @@ function TopicsView({ agents, now, onOpen }) {
   };
 
   const topicBlock = (t) => {
-    const list = subtree(t.id), r = rollup(list);
+    const r = rollup(subtree(t.id)), key = "t:" + t.id;
     const children = kids(t.id), mine = own(t.id);
     const bits = Object.keys(r.n).sort((x, y) => RANK[x] - RANK[y]);
     return (
       <div key={t.id} className="tp">
-        <div className={"tp-head" + (over === t.id ? " over" : "") + (t.collapsed ? " folded" : "")} draggable
-          onClick={() => { if (editing !== t.id) upd(t.id, { collapsed: !t.collapsed }); }}
+        <div data-row={key} className={"tp-head" + (over === t.id ? " over" : "") + (t.collapsed ? " folded" : "") + (cur === key ? " cur" : "")} draggable
+          onClick={() => { moveTo(key); if (editing !== t.id) upd(t.id, { collapsed: !t.collapsed }); }}
           onDragStart={(e) => { setDrag({ kind: "topic", id: t.id }); e.stopPropagation(); }}
           onDragEnd={() => { setDrag(null); setOver(null); }}
           onDragOver={(e) => { if (drag && !(drag.kind === "topic" && (drag.id === t.id || isUnder(t.id, drag.id)))) { e.preventDefault(); e.stopPropagation(); setOver(t.id); } }}
@@ -126,37 +205,48 @@ function TopicsView({ agents, now, onOpen }) {
     );
   };
 
+  const Detail = window.AgentDetail;
   return (
-    <div className="topics" onClick={() => setSel(new Set())}>
-      <div className="topics-in" onClick={(e) => e.stopPropagation()}>
-        <div className="tp-top">
-          <h1>Topics</h1>
-          <span className="foot-spacer" />
-          <button className="tp-add" onClick={() => addTopic("")}>+ topic</button>
+    <div className="topics-wrap">
+      <div className="topics" onClick={() => setSel(new Set())}>
+        <div className="topics-in" onClick={(e) => e.stopPropagation()}>
+          <div className="tp-top">
+            <h1>Topics</h1>
+            <span className="foot-spacer" />
+            <button className="tp-add" onClick={() => addTopic("")}>+ topic</button>
+            <ViewSwitch view={view} onSwitch={onSwitch} inline />
+          </div>
+          {kids("").map(topicBlock)}
+          <div className={"tp ungrouped" + (over === "" ? " over" : "")}
+            onDragOver={(e) => { if (drag) { e.preventDefault(); setOver(""); } }}
+            onDragLeave={() => { if (over === "") setOver(null); }}
+            onDrop={(e) => { e.preventDefault(); dropOn(""); }}>
+            <div className="tp-head static"><span className="tp-name">Ungrouped</span><span className="tp-meta">{ungrouped.length}</span></div>
+            <div className="tp-body flat">{ungrouped.map(agentRow)}</div>
+          </div>
         </div>
-        {kids("").map(topicBlock)}
-        <div className={"tp ungrouped" + (over === "" ? " over" : "")}
-          onDragOver={(e) => { if (drag) { e.preventDefault(); setOver(""); } }}
-          onDragLeave={() => { if (over === "") setOver(null); }}
-          onDrop={(e) => { e.preventDefault(); dropOn(""); }}>
-          <div className="tp-head static"><span className="tp-name">Ungrouped</span>
-            <span className="tp-meta">{ungrouped.length}</span></div>
-          <div className="tp-body flat">{ungrouped.map(agentRow)}
-</div>
-        </div>
+        {sel.size > 0 && (
+          <div className="tp-bar" onClick={(e) => e.stopPropagation()}>
+            <b>{sel.size}</b> selected
+            <input placeholder="topic name" value={name} onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") groupSelected(); e.stopPropagation(); }} />
+            <button className="go" onClick={groupSelected}>Group into topic</button>
+            <button onClick={() => setSel(new Set())}>Clear</button>
+          </div>
+        )}
       </div>
-      {sel.size > 0 && (
-        <div className="tp-bar" onClick={(e) => e.stopPropagation()}>
-          <b>{sel.size}</b> selected
-          <input placeholder="topic name" value={name} onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") groupSelected(); e.stopPropagation(); }} />
-          <button className="go" onClick={groupSelected}>Group into topic</button>
-          <button onClick={() => setSel(new Set())}>Clear</button>
-        </div>
+      {openAgent && Detail && (
+        <>
+          <div className="tp-grip" onMouseDown={startResize} onDoubleClick={() => setPct(42)} title="drag to resize, double-click to reset" />
+          <div className="tp-side" style={{ width: pct + "%" }}>
+            {React.createElement(Detail, { key: openAgent.id, agentId: openAgent.id, agent: openAgent, docked: true, onClose: () => setClosed(true) })}
+          </div>
+        </>
       )}
     </div>
   );
 }
 
+window.ViewSwitch = ViewSwitch;
 window.TopicsView = TopicsView;
 })();

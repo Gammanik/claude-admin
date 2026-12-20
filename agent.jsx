@@ -320,7 +320,7 @@ function TailMessage({ text, animate, live, name, repo, onTick }) {
   );
 }
 
-function AgentDetail({ agentId, agent, onClose }) {
+function AgentDetail({ agentId, agent, onClose, docked }) {
   const seed = useMemo(() => (window.SEED_AGENTS || []).map((a) => ({ ...a, since: Date.now() - a.secAgo * 1000 })), []);
   const id = agentId || getParam("id");
   const base = agent || seed.find((a) => a.id === id) || seed[0];
@@ -572,7 +572,7 @@ function AgentDetail({ agentId, agent, onClose }) {
 
   /* Mac trackpad two-finger "back" swipe (horizontal) → return to the board, always */
   useEffect(() => {
-    const page = pageRef.current; if (!page) return;
+    const page = pageRef.current; if (!page || docked) return;
     let xAccum = 0, timer = null;
     const onWheel = (e) => {
       if (e.ctrlKey || e.metaKey) return;
@@ -590,6 +590,7 @@ function AgentDetail({ agentId, agent, onClose }) {
   /* keyboard: Esc exits; Ctrl/Cmd+A selects only the composer; any printable key routes
      into the composer (so typing anywhere keeps writing). Enter/← on an empty composer exits. */
   useEffect(() => {
+    if (docked) return; // docked panel: the list owns the keys
     const onKey = (e) => {
       if (pending && !writeOwn) return; // decide mode owns the keys
       const tag = (e.target.tagName || "").toLowerCase();
@@ -734,10 +735,10 @@ function AgentDetail({ agentId, agent, onClose }) {
   const tailLive = !pending && (base.status === "working" || base.status === "thinking" || base.status === "error");
 
   return (
-    React.createElement("div", { className: "page" + (onClose ? " page-overlay" : ""), ref: pageRef },
+    React.createElement("div", { className: "page" + (onClose ? (docked ? " page-docked" : " page-overlay") : ""), ref: pageRef },
       /* top bar */
       React.createElement("div", { className: "page-top" },
-        React.createElement("button", { className: "back", onClick: dismiss }, "← board"),
+        React.createElement("button", { className: "back", onClick: dismiss, title: docked ? "close" : undefined }, docked ? "×" : "← board"),
         React.createElement("div", { className: "pt-id" },
           React.createElement("div", { className: "pt-name" }, base.title || base.name),
           React.createElement("div", { className: "pt-sub" },
@@ -749,7 +750,7 @@ function AgentDetail({ agentId, agent, onClose }) {
           )
         ),
         React.createElement(Battery, { ctx: base.ctx }),
-        React.createElement("button", { className: "mini-toggle", title: "theme — click to cycle: dark / light / beige",
+        !docked && React.createElement("button", { className: "mini-toggle", title: "theme — click to cycle: dark / light / beige",
           onClick: () => setTheme((t) => t === "dark" ? "light" : t === "light" ? "beige" : "dark") }, theme)
       ),
 
@@ -847,8 +848,8 @@ function AgentDetail({ agentId, agent, onClose }) {
         /* bottom: composer for free replies; hidden while a decision is inline in the stream */
         (pending && !acting)
           ? null
-          : React.createElement(Composer, { agentName: base.title || base.name, value: draft, onChange: setDraft, onSend: send, onEmptyEnter: dismiss,
-              autoFocus: !window.matchMedia("(max-width: 640px)").matches,
+          : React.createElement(Composer, { agentName: base.title || base.name, value: draft, onChange: setDraft, onSend: send, onEmptyEnter: docked ? () => {} : dismiss,
+              autoFocus: !docked && !window.matchMedia("(max-width: 640px)").matches,
               registerFocus: (fn) => { composerFocus.current = fn; } })
       )
     )

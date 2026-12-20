@@ -663,3 +663,6 @@
 .card-sum-last { color: var(--text-dim); font-size: 11.5px; line-height: 1.45; white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; word-break: break-word; }
 .card.focused .card-sum-last { -webkit-line-clamp: 5; color: var(--text); }
 .turns { display: inline-flex; align-items: center; gap: 3px; }
+
+.col-head { cursor: pointer; }
+.col-head input { cursor: text; }
