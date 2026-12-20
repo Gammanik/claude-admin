@@ -125,3 +125,4 @@ body.tp-resizing { user-select: none; cursor: col-resize; }
 .tp-tab:hover .tp-tab-x, .tp-tab.on .tp-tab-x { opacity: .6; }
 .tp-tab-x:hover { opacity: 1; }
 .tp-tab .cli-spin { margin-right: 2px; }
+[data-cmp-dock="right"] .topics-in { padding-bottom: 0; }

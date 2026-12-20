@@ -4,7 +4,8 @@
    (remembered per place in localStorage), a double click on it goes back to auto.
    movable: the dots carry it anywhere on screen; once floating, the right edge
    sets the width and each corner width and height at once; double click on the dots puts it back.
-   Dropped at the bottom of the screen it sticks there like the Claude Code CLI input: a rule above,
+   Dropped at the bottom of the screen it sticks there like the Claude Code CLI input (under the right
+   panel when let go right of its edge, across the screen when left of it): a rule above,
    a "›" prompt; no handles, it grows upward with its lines
    and the pages above move with it (only in this mode);
    dragging the dots up lets it float again.
@@ -108,20 +109,27 @@ function Composer({ movable, floatDefault, value, onChange, onSend, onEmptyEnter
     if (!movable) return null;
     try { return JSON.parse(localStorage.getItem(posKey)) || (floatDefault ? floatDefault() : null); } catch (e) { return null; }
   });
-  /* stuck to the bottom, the pages above end where it starts and move up as it grows (--cmp-float-h) */
+  /* stuck to the bottom, the pages above end where it starts and move up as it grows (--cmp-float-h);
+     dock "right" sits under the right panel only (or the right half), "bottom" spans the screen */
   useEffect(() => {
     const el = boxRef.current, root = document.documentElement;
     if (!(pos && pos.dock) || !el) return;
+    const right = pos.dock === "right";
+    root.dataset.cmpDock = pos.dock;
     /* the scrolled pages under it move with it: what was at their bottom stays in view, like a terminal */
     const put = () => {
-      const pages = [...document.querySelectorAll(".tp-side .tpp-scroll, .tp-side .thread, .page:not(.page-docked) .thread, .topics")];
+      el.style.left = right ? Math.round(sideLeft()) + "px" : "";
+      const pages = [...document.querySelectorAll(".tp-side .tpp-scroll, .tp-side .thread, .page:not(.page-docked) .thread" + (right ? "" : ", .topics"))];
       const gap = pages.map((p) => p.scrollHeight - p.clientHeight - p.scrollTop);
       root.style.setProperty("--cmp-float-h", Math.round(innerHeight - el.getBoundingClientRect().top + 12) + "px");
       pages.forEach((p, i) => { if (gap[i] < 40) p.scrollTop = p.scrollHeight; });
     };
     put();
     const ro = new ResizeObserver(put); ro.observe(el);
-    return () => { ro.disconnect(); root.style.removeProperty("--cmp-float-h"); };
+    const side = document.querySelector(".tp-side");
+    if (side) ro.observe(side);
+    addEventListener("resize", put);
+    return () => { ro.disconnect(); removeEventListener("resize", put); el.style.left = ""; root.style.removeProperty("--cmp-float-h"); delete root.dataset.cmpDock; };
   }, [pos, h]);
   const stuck = !!(pos && pos.dock);
   stuckRef.current = stuck;
@@ -158,7 +166,7 @@ function Composer({ movable, floatDefault, value, onChange, onSend, onEmptyEnter
         if (sides.includes("b")) B = Math.max(T + minH, Math.min(innerHeight - M, B + dy));
       }
       if (sides !== "move" && (sides.includes("t") || sides.includes("b"))) { lh = Math.round(B - T - extra); setH(lh); }
-      if (sides === "move") { snap = ev.clientY > innerHeight - 36; setSnapping(snap); }
+      if (sides === "move") { snap = ev.clientY > innerHeight - 36 && (ev.clientX > sideLeft() ? "right" : "bottom"); setSnapping(snap); }
       if (stuck && sides !== "move") return;
       if (pos || sides === "move" || sides.includes("l") || sides.includes("r") || sides.includes("b")) {
         lp = { x: Math.round(L), w: Math.round(R - L), b: Math.round(innerHeight - B) };
@@ -171,7 +179,7 @@ function Composer({ movable, floatDefault, value, onChange, onSend, onEmptyEnter
       document.body.classList.remove("cmp-moving");
       setSnapping(false);
       if (lh !== h0) localStorage.setItem(key, String(lh));
-      if (snap) lp = { dock: "bottom" };
+      if (snap) lp = { dock: snap };
       if (lp) { setPos(lp); localStorage.setItem(posKey, JSON.stringify(lp)); }
     };
     addEventListener("pointermove", move); addEventListener("pointerup", up);
@@ -214,9 +222,15 @@ function Composer({ movable, floatDefault, value, onChange, onSend, onEmptyEnter
       </>}
       <div className="cmp-row">{stuck && <span className="cmp-prompt">›</span>}{input}{caretEl}{sendBtn}</div>
     </div>
-    {snapping && <div className="cmp-snap" />}
+    {snapping && <div className="cmp-snap" style={snapping === "right" ? { left: Math.round(sideLeft()) } : null} />}
     </>
   );
+}
+
+/* where the right dock starts: the right panel's left edge, or the middle of the screen */
+function sideLeft() {
+  const s = document.querySelector(".tp-side");
+  return s ? s.getBoundingClientRect().left : innerWidth / 2;
 }
 
 /* a box floating in the bottom-right corner from the start */

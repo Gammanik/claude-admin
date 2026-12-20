@@ -90,6 +90,7 @@ body.cmp-moving, body.cmp-moving * { user-select: none; cursor: grabbing; }
   background: var(--bg); border: none; border-top: 1px solid var(--border-2);
   border-radius: 0; box-shadow: none;
 }
+[data-cmp-dock="right"] .cmp.floating.stuck { border-left: 1px solid var(--border); }
 .cmp.stuck .cmp-move { left: 12px; opacity: 0; }
 .cmp.stuck:hover .cmp-move { opacity: 0.6; }
 .cmp-prompt { flex: none; align-self: flex-start; font: 600 13.5px/1.55 var(--mono); padding: 2px 0; margin-left: -16px; width: 16px; color: var(--text-bright); }
