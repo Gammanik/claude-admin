@@ -17,8 +17,10 @@
   git fetch -q && git worktree add --detach /tmp/sa-build origin/main
   (cd /tmp/sa-build && go build -o ~/Documents/proj/personal/agents-admin/suparagent .)
   git worktree remove /tmp/sa-build
+  cp ~/Documents/proj/personal/agents-admin/suparagent ~/.claude/suparagent/bin/suparagent
   ```
   Рабочий сервер и `tailscaled` (userspace, Funnel на 443 → 4317) крутит launchd: `~/Library/LaunchAgents/com.suparagent.{server,tailscaled}.plist`, стартуют при входе и поднимаются после падения. Руками `./suparagent` на 4317 не запускать.
+  launchd запускает копию из `~/.claude/suparagent/bin/` с рабочей папкой `~/.claude/suparagent`: каждый новый бинарь в `~/Documents` macOS заново спрашивает про доступ к «Документам», и до клика сервер висит, не стартуя. Прокси Claude API для гостей — `127.0.0.1:4316`.
   Перезапуск после сборки: `launchctl kickstart -k gui/$(id -u)/com.suparagent.server`. Лог: `~/.claude/suparagent/server.log`. Токен бота — `~/.claude/suparagent/tg-token`. Перед перезапуском предупредить остальных.
 - Фронт: после правок `*.jsx`/`*.css` поднять `?v=` в `index.html` и `agent.html`, иначе телефон держит старое из кеша.
 
