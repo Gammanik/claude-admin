@@ -4,8 +4,9 @@
    (remembered per place in localStorage), a double click on it goes back to auto.
    movable: the dots carry it anywhere on screen; once floating, the right edge
    sets the width and each corner width and height at once; double click on the dots puts it back.
-   Dropped at the bottom of the screen it sticks there full width with a "> " prompt, like the
-   Claude Code CLI input: no handles, it grows upward with its lines and the pages above move with it;
+   Dropped at the bottom of the screen it sticks there like the Claude Code CLI input: rules above and
+   below, a "›" prompt, the agent's name on the top rule; no handles, it grows upward with its lines
+   and the pages above move with it (only in this mode);
    dragging the dots up lets it float again.
    No labels inside the box; a click anywhere in it puts the caret in the text.
    FloatComposer — a movable box that floats from the start; errors go to a toast.
@@ -16,7 +17,7 @@ const { useState, useEffect, useRef } = React;
 
 const MIN = 22, MINW = 260, AUTO_MAX = 220; // px
 
-function Composer({ movable, floatDefault, value, onChange, onSend, onEmptyEnter, pendingActive, onOptNav, onOptAccept, autoFocus, registerFocus, inline, place }) {
+function Composer({ movable, floatDefault, label, value, onChange, onSend, onEmptyEnter, pendingActive, onOptNav, onOptAccept, autoFocus, registerFocus, inline, place }) {
   const ref = useRef(null);
   const key = "aa.composerH." + (place || "agent");
   const [h, setH] = useState(() => +localStorage.getItem(key) || 0);
@@ -85,10 +86,10 @@ function Composer({ movable, floatDefault, value, onChange, onSend, onEmptyEnter
     if (!movable) return null;
     try { return JSON.parse(localStorage.getItem(posKey)) || (floatDefault ? floatDefault() : null); } catch (e) { return null; }
   });
-  /* while it floats or sticks to the bottom, pages under it keep room at their bottom (--cmp-float-h) */
+  /* stuck to the bottom, the pages above end where it starts and move up as it grows (--cmp-float-h) */
   useEffect(() => {
     const el = boxRef.current, root = document.documentElement;
-    if (!pos || !el) return;
+    if (!(pos && pos.dock) || !el) return;
     /* the scrolled pages under it move with it: what was at their bottom stays in view, like a terminal */
     const put = () => {
       const pages = [...document.querySelectorAll(".tp-side .tpp-scroll, .tp-side .thread, .page:not(.page-docked) .thread, .topics")];
@@ -186,7 +187,8 @@ function Composer({ movable, floatDefault, value, onChange, onSend, onEmptyEnter
         <div className="cmp-c bl" onPointerDown={corner(false, true)} />
         <div className="cmp-c br" onPointerDown={corner(false, false)} />
       </>}
-      <div className="cmp-row">{stuck && <span className="cmp-prompt">&gt;</span>}{input}{sendBtn}</div>
+      {stuck && label && <span className="cmp-label">{label}</span>}
+      <div className="cmp-row">{stuck && <span className="cmp-prompt">›</span>}{input}{sendBtn}</div>
     </div>
     {snapping && <div className="cmp-snap" />}
     </>
@@ -206,7 +208,7 @@ function FloatComposer({ place, targets }) {
   const def = () => { const w = Math.min(560, Math.max(320, innerWidth * 0.36)); return { x: innerWidth - w - 24, b: 20, w }; };
   return (
     <div className="cmp-float" onKeyDown={(e) => e.stopPropagation()}>
-      <Composer place={place} movable floatDefault={def}
+      <Composer place={place} movable floatDefault={def} label={cur.title || cur.name}
         value={drafts[cur.id] || ""} onChange={(v) => setDrafts((d) => ({ ...d, [cur.id]: v }))} onSend={send} />
     </div>
   );

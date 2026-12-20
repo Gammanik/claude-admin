@@ -118,6 +118,9 @@ func (e *EventStore) Update() bool {
 		if json.Unmarshal(line, &ev) != nil || ev.Session == "" {
 			continue
 		}
+		if p, ok := e.last[ev.Session]; ok && ev.Event == "SubagentStop" && turnOver(p) {
+			continue // a subagent finishing after the turn ended (Claude Code sends one after every Stop) is not work
+		}
 		e.last[ev.Session] = ev
 		if ev.Event == "PreToolUse" {
 			e.lastPre[ev.Session] = ev
@@ -125,6 +128,10 @@ func (e *EventStore) Update() bool {
 		changed = true
 	}
 	return changed
+}
+
+func turnOver(ev Event) bool {
+	return ev.Event == "Stop" || ev.Event == "SessionEnd" || (ev.Event == "Notification" && ev.Kind == "idle_prompt")
 }
 
 func (e *EventStore) Last(session string) (Event, bool) {

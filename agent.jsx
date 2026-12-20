@@ -715,7 +715,7 @@ function AgentDetail({ agentId, agent, onClose, docked, noComposer }) {
         /* bottom: composer for free replies; hidden while a decision is inline in the stream */
         (pending && !acting) || noComposer
           ? null
-          : React.createElement(Composer, { place: docked ? "dock" : "agent", movable: true, value: draft, onChange: setDraft, onSend: send, onEmptyEnter: docked ? null : dismiss,
+          : React.createElement(Composer, { place: docked ? "dock" : "agent", movable: true, label: base.title || base.name, value: draft, onChange: setDraft, onSend: send, onEmptyEnter: docked ? null : dismiss,
               autoFocus: !docked && !window.matchMedia("(max-width: 640px)").matches,
               registerFocus: (fn) => { composerFocus.current = fn; } })
       )
