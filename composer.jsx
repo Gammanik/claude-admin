@@ -4,8 +4,8 @@
    (remembered per place in localStorage), a double click on it goes back to auto.
    movable: the dots carry it anywhere on screen; once floating, the right edge
    sets the width and each corner width and height at once; double click on the dots puts it back.
-   Dropped at the bottom of the screen it sticks there like the Claude Code CLI input: rules above and
-   below, a "›" prompt, the agent's name on the top rule; no handles, it grows upward with its lines
+   Dropped at the bottom of the screen it sticks there like the Claude Code CLI input: a rule above,
+   a "›" prompt, the agent's name on the rule; no handles, it grows upward with its lines
    and the pages above move with it (only in this mode);
    dragging the dots up lets it float again.
    No labels inside the box; a click anywhere in it puts the caret in the text.
@@ -38,6 +38,28 @@ function Composer({ movable, floatDefault, label, value, onChange, onSend, onEmp
     if (mode === "keep") return;
     const n = el.value.length; try { el.setSelectionRange(n, n); } catch (e) {}
   }); }, [registerFocus]);
+
+  /* our own caret: a steady block the size of the drag dots, put where the text caret is
+     (a hidden copy of the text up to the caret tells where that is) */
+  const [caret, setCaret] = useState(null);
+  const mirror = useRef(null);
+  const placeCaret = () => {
+    const ta = ref.current;
+    if (!ta || document.activeElement !== ta || ta.selectionStart !== ta.selectionEnd) { setCaret(null); return; }
+    const cs = getComputedStyle(ta);
+    const m = mirror.current || (mirror.current = document.body.appendChild(document.createElement("div")));
+    m.style.cssText = "position:absolute;visibility:hidden;left:-9999px;top:0;white-space:pre-wrap;overflow-wrap:break-word;box-sizing:" + cs.boxSizing +
+      ";width:" + ta.clientWidth + "px;font:" + cs.font + ";letter-spacing:" + cs.letterSpacing + ";padding:" + cs.padding;
+    m.textContent = ta.value.slice(0, ta.selectionStart);
+    const mark = m.appendChild(document.createElement("span"));
+    mark.textContent = "\u200b";
+    const lh = parseFloat(cs.lineHeight) || 20;
+    setCaret({ x: ta.offsetLeft + mark.offsetLeft, y: ta.offsetTop + mark.offsetTop - ta.scrollTop + lh / 2 });
+  };
+  useEffect(() => {
+    document.addEventListener("selectionchange", placeCaret);
+    return () => { document.removeEventListener("selectionchange", placeCaret); if (mirror.current) mirror.current.remove(); };
+  }, []);
 
   const send = () => { if (!value.trim()) return; onSend(value); onChange(""); }; // sent as typed: spaces and blank lines stay
 
@@ -104,6 +126,7 @@ function Composer({ movable, floatDefault, label, value, onChange, onSend, onEmp
   const stuck = !!(pos && pos.dock);
   stuckRef.current = stuck;
   useEffect(fit, [value, h, stuck]);
+  useEffect(placeCaret, [value, h, pos]);
 
   /* one gesture for every handle: dx/dy of the pointer → new placement and height */
   /* one gesture for every handle: it moves some sides of the box (screen px); the other sides stay put,
@@ -169,9 +192,11 @@ function Composer({ movable, floatDefault, label, value, onChange, onSend, onEmp
   const input = (
     <textarea ref={ref} className="cmp-input" value={value} rows={1} spellCheck={false}
       placeholder={inline ? "Write your own response…" : ""}
-      onChange={(e) => onChange(e.target.value)} onKeyDown={onKey} />
+      onChange={(e) => onChange(e.target.value)} onKeyDown={onKey}
+      onFocus={placeCaret} onBlur={() => setCaret(null)} onScroll={placeCaret} />
   );
-  if (inline) return <div className="cmp cmp-inline">{input}{sendBtn}</div>;
+  const caretEl = caret && <span className="cmp-caret" style={{ left: caret.x, top: caret.y }} />;
+  if (inline) return <div className="cmp cmp-inline cmp-row">{input}{caretEl}{sendBtn}</div>;
 
   return (
     <>
@@ -188,7 +213,7 @@ function Composer({ movable, floatDefault, label, value, onChange, onSend, onEmp
         <div className="cmp-c br" onPointerDown={corner(false, false)} />
       </>}
       {stuck && label && <span className="cmp-label">{label}</span>}
-      <div className="cmp-row">{stuck && <span className="cmp-prompt">›</span>}{input}{sendBtn}</div>
+      <div className="cmp-row">{stuck && <span className="cmp-prompt">›</span>}{input}{caretEl}{sendBtn}</div>
     </div>
     {snapping && <div className="cmp-snap" />}
     </>
