@@ -7,6 +7,8 @@ package main
 // API key and stops a guest at its share of the owner's weekly spend.
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	_ "embed"
@@ -340,7 +342,10 @@ func (g *Guests) ensure(x *Guest) error {
 
 // Ask sends text to the guest's session sid ("" starts a new one) and returns
 // at once; done gets claude's final answer or the error.
-func (g *Guests) Ask(x *Guest, sid, text string, done func(sid, answer string, err error)) (string, error) {
+// Step is what an agent is doing right now: a tool call, or a line of text it said.
+type Step struct{ Tool, Arg, Text string }
+
+func (g *Guests) Ask(x *Guest, sid, text string, progress func(Step), done func(sid, answer string, err error)) (string, error) {
 	if spent, limit := g.Budget(x); spent >= limit {
 		return "", fmt.Errorf("%w: $%.2f of $%.2f", errOverCap, spent, limit)
 	}
@@ -377,15 +382,59 @@ func (g *Guests) Ask(x *Guest, sid, text string, done func(sid, answer string, e
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, "docker", "exec", "-i", "-w", "/home/node/work", g.container(x),
-			"claude", "-p", "--dangerously-skip-permissions", flag, sid)
+			"claude", "-p", "--dangerously-skip-permissions", "--output-format", "stream-json", "--verbose", flag, sid)
 		cmd.Stdin = strings.NewReader(text)
-		out, err := cmd.Output()
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		out, err := cmd.StdoutPipe()
+		if err == nil {
+			err = cmd.Start()
+		}
 		if err != nil {
-			if ee, ok := err.(*exec.ExitError); ok && len(ee.Stderr) > 0 {
-				err = fmt.Errorf("%v: %s", err, firstLine(string(ee.Stderr), 300))
+			done(sid, "", err)
+			return
+		}
+		answer, failed := "", false
+		sc := bufio.NewScanner(out)
+		sc.Buffer(make([]byte, 1<<20), 32<<20)
+		for sc.Scan() {
+			var ev struct {
+				Type    string
+				Result  string
+				IsError bool `json:"is_error"`
+				Message struct {
+					Content []struct {
+						Type, Text, Name string
+						Input            json.RawMessage
+					}
+				}
+			}
+			if json.Unmarshal(sc.Bytes(), &ev) != nil {
+				continue
+			}
+			switch ev.Type {
+			case "assistant":
+				for _, c := range ev.Message.Content {
+					switch {
+					case progress == nil:
+					case c.Type == "text" && strings.TrimSpace(c.Text) != "":
+						progress(Step{Text: strings.TrimSpace(c.Text)})
+					case c.Type == "tool_use":
+						progress(Step{Tool: c.Name, Arg: toolArg(c.Name, c.Input)})
+					}
+				}
+			case "result":
+				answer, failed = strings.TrimSpace(ev.Result), ev.IsError
 			}
 		}
-		done(sid, strings.TrimSpace(string(out)), err)
+		err = cmd.Wait()
+		if err == nil && failed {
+			err = errors.New(firstLine(answer, 300))
+		}
+		if err != nil && stderr.Len() > 0 {
+			err = fmt.Errorf("%v: %s", err, firstLine(stderr.String(), 300))
+		}
+		done(sid, answer, err)
 	}()
 	return sid, nil
 }

@@ -35,10 +35,14 @@ type Telegram struct {
 	phases    map[string]string
 	primed    bool
 	guests    *Guests
+	deliver   func(id, text string) error // owner's reply → that agent's session
+	msgAgent  map[int]string              // bot message → agent it is about
+	watch     map[string]*tgWatch
+	noKeyAt   time.Time
 }
 
 func newTelegram(token, publicURL, dataDir string) *Telegram {
-	t := &Telegram{token: token, publicURL: strings.TrimRight(publicURL, "/"), path: filepath.Join(dataDir, "telegram.json"), client: &http.Client{Timeout: 70 * time.Second}, phases: map[string]string{}}
+	t := &Telegram{token: token, publicURL: strings.TrimRight(publicURL, "/"), path: filepath.Join(dataDir, "telegram.json"), client: &http.Client{Timeout: 70 * time.Second}, phases: map[string]string{}, msgAgent: map[int]string{}, watch: map[string]*tgWatch{}}
 	if raw, err := os.ReadFile(t.path); err == nil {
 		_ = json.Unmarshal(raw, t)
 	}
@@ -115,6 +119,9 @@ func (t *Telegram) poll() {
 				Chat struct {
 					ID int64 `json:"id"`
 				} `json:"chat"`
+				ReplyTo *struct {
+					MessageID int `json:"message_id"`
+				} `json:"reply_to_message"`
 			} `json:"message"`
 		}
 		if err := t.call("getUpdates", map[string]any{"offset": offset, "timeout": 50, "allowed_updates": []string{"message"}}, &updates); err != nil {
@@ -127,11 +134,24 @@ func (t *Telegram) poll() {
 			if m == nil || m.Text == "" {
 				continue
 			}
-			if o := t.owner(); o != 0 && m.From.ID != o {
+			o := t.owner()
+			if o != 0 && m.From.ID != o {
 				if x := t.guests.admit(m.From.ID, m.From.Username); x != nil {
 					go t.guestMessage(x, m.Chat.ID, m.Text)
 				} else {
 					_ = t.call("sendMessage", map[string]any{"chat_id": m.Chat.ID, "text": "Это личный бот, доступа у вас нет."}, nil)
+				}
+				continue
+			}
+			if o != 0 && !strings.HasPrefix(m.Text, "/start") {
+				id := ""
+				if m.ReplyTo != nil {
+					id = t.agentOf(m.ReplyTo.MessageID)
+				}
+				if id != "" {
+					go t.ownerReply(id, m.Chat.ID, m.Text)
+				} else {
+					t.sendTo(m.Chat.ID, "Чтобы написать агенту, ответь на его сообщение здесь (свайп влево или «Ответить»). Все агенты — на доске.", true)
 				}
 				continue
 			}
@@ -143,42 +163,162 @@ func (t *Telegram) poll() {
 			case m.From.ID != owner:
 				_ = t.call("sendMessage", map[string]any{"chat_id": m.Chat.ID, "text": "Этот бот уже привязан к другому аккаунту."}, nil)
 			case was != 0:
-				t.send("Доска агентов:")
+				t.send("Доска агентов. Ответь на сообщение агента, чтобы написать ему.")
 			}
 		}
 	}
 }
 
-func (t *Telegram) send(text string) {
+func (t *Telegram) send(text string) int {
 	if owner := t.owner(); owner != 0 {
-		t.sendTo(owner, text, true)
+		return t.sendTo(owner, text, true)
 	}
+	return 0
 }
 
-func (t *Telegram) sendTo(chat int64, text string, board bool) {
+// sendTo returns the message id (0 on failure).
+func (t *Telegram) sendTo(chat int64, text string, board bool) int {
 	msg := map[string]any{"chat_id": chat, "text": text}
 	if board && t.publicURL != "" {
 		msg["reply_markup"] = map[string]any{"inline_keyboard": [][]map[string]any{{{"text": "Открыть доску", "web_app": map[string]string{"url": t.publicURL}}}}}
 	}
-	if err := t.call("sendMessage", msg, nil); err != nil {
+	var res struct {
+		MessageID int `json:"message_id"`
+	}
+	if err := t.call("sendMessage", msg, &res); err != nil {
 		log.Printf("telegram: %v", err)
+	}
+	return res.MessageID
+}
+
+func (t *Telegram) edit(chat int64, msg int, text string) {
+	if msg != 0 {
+		_ = t.call("editMessageText", map[string]any{"chat_id": chat, "message_id": msg, "text": text}, nil)
 	}
 }
 
+// sendLong splits a long answer into Telegram-sized messages.
+func (t *Telegram) sendLong(chat int64, text string) int {
+	last := 0
+	for r := []rune(text); len(r) > 0; {
+		n := min(len(r), 4000)
+		last = t.sendTo(chat, string(r[:n]), false)
+		r = r[n:]
+	}
+	return last
+}
+
+var toolIcon = map[string]string{"Bash": "💻", "Read": "📖", "Write": "✏️", "Edit": "✏️", "MultiEdit": "✏️", "NotebookEdit": "✏️",
+	"Grep": "🔎", "Glob": "🔎", "WebSearch": "🌐", "WebFetch": "🌐", "Task": "🤝", "Agent": "🤝", "TodoWrite": "📝"}
+
+func stepLine(n int, tool, arg string) string {
+	ic := toolIcon[tool]
+	if ic == "" {
+		ic = "🔧"
+	}
+	line := fmt.Sprintf("⚙️ шаг %d · %s %s", n, ic, tool)
+	if arg != "" {
+		line += " · " + firstLine(arg, 120)
+	}
+	return line
+}
+
+// tgWatch: an agent the owner wrote to from Telegram; its steps edit one status message.
+type tgWatch struct {
+	chat      int64
+	msg       int
+	tool      string
+	steps     int
+	lastPhase string
+}
+
+func (t *Telegram) remember(msg int, id string) {
+	if msg == 0 {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if len(t.msgAgent) > 2000 {
+		t.msgAgent = map[int]string{}
+	}
+	t.msgAgent[msg] = id
+}
+
+func (t *Telegram) agentOf(msg int) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.msgAgent[msg]
+}
+
+// ownerReply sends the owner's Telegram reply into that agent's session and watches it work.
+func (t *Telegram) ownerReply(id string, chat int64, text string) {
+	if t.deliver == nil {
+		return
+	}
+	st := t.sendTo(chat, "⏳ передаю агенту…", false)
+	t.remember(st, id)
+	if err := t.deliver(id, text); err != nil {
+		t.edit(chat, st, "Не доставлено: "+err.Error())
+		return
+	}
+	t.edit(chat, st, "⏳ агент работает…")
+	t.mu.Lock()
+	t.watch[id] = &tgWatch{chat: chat, msg: st}
+	t.mu.Unlock()
+}
+
+type tgOut struct {
+	id, text string
+	long     bool
+}
+
 // OnSnapshot sends a message when an agent starts waiting: a permission
-// prompt, or a turn that just finished.
+// prompt, or a turn that just finished. An agent the owner wrote to from
+// Telegram also reports its steps and its whole answer.
 func (t *Telegram) OnSnapshot(agents []map[string]any) {
 	t.mu.Lock()
-	var out []string
+	var out []tgOut
+	type ed struct {
+		chat int64
+		msg  int
+		text string
+	}
+	var edits []ed
 	for _, a := range agents {
 		id, _ := a["id"].(string)
 		phase, _ := a["phase"].(string)
+		title, _ := a["title"].(string)
+		last := ""
+		if m, ok := a["lastMsg"].(ChatMsg); ok && m.Who == "agent" {
+			last = m.Text
+		}
+		if w := t.watch[id]; w != nil && t.primed {
+			tool, _ := a["phaseTool"].(string)
+			arg, _ := a["phaseArg"].(string)
+			busy := phase == "prompt" || phase == "tool" || phase == "thinking"
+			if busy {
+				w.lastPhase = phase
+			}
+			switch {
+			case phase == "done" && w.lastPhase != "":
+				edits = append(edits, ed{w.chat, w.msg, fmt.Sprintf("✓ %s · готово, шагов: %d", title, w.steps)})
+				out = append(out, tgOut{id, last, true})
+				delete(t.watch, id)
+				t.phases[id] = phase
+				continue
+			case phase == "permission" || phase == "stalled":
+				delete(t.watch, id)
+			case tool != "" && tool+"\x00"+arg != w.tool:
+				w.tool = tool + "\x00" + arg
+				w.steps++
+				edits = append(edits, ed{w.chat, w.msg, title + "\n" + stepLine(w.steps, tool, arg)})
+			}
+		}
 		prev, seen := t.phases[id]
 		t.phases[id] = phase
 		if !t.primed || !seen || prev == phase {
 			continue
 		}
-		title, _ := a["title"].(string)
 		busy := prev == "prompt" || prev == "tool" || prev == "thinking"
 		switch {
 		case phase == "permission":
@@ -186,21 +326,31 @@ func (t *Telegram) OnSnapshot(agents []map[string]any) {
 			if p, ok := a["pending"].(map[string]any); ok {
 				q, _ = p["question"].(string)
 			}
-			out = append(out, "✋ "+title+"\n"+q)
+			out = append(out, tgOut{id, "✋ " + title + "\n" + q, false})
 		case phase == "done" && busy:
-			last := ""
-			if m, ok := a["lastMsg"].(ChatMsg); ok {
-				last = firstLine(m.Text, 200)
+			if r := []rune(last); len(r) > 600 {
+				last = string(r[:600]) + "…"
 			}
-			out = append(out, "✓ "+title+" — твой ход\n"+last)
+			out = append(out, tgOut{id, "✓ " + title + " — твой ход\n" + last, false})
 		case phase == "stalled" && busy:
-			out = append(out, "⚠ "+title+" — молчит посреди хода")
+			out = append(out, tgOut{id, "⚠ " + title + " — молчит посреди хода", false})
 		}
 	}
 	t.primed = true // the first snapshot only learns the current phases
+	owner := t.Owner
 	t.mu.Unlock()
+	for _, e := range edits {
+		t.edit(e.chat, e.msg, e.text)
+	}
 	for _, m := range out {
-		t.send(m)
+		if m.long {
+			if m.text == "" {
+				m.text = "(агент ничего не написал)"
+			}
+			t.remember(t.sendLong(owner, m.text), m.id)
+		} else {
+			t.remember(t.send(m.text), m.id)
+		}
 	}
 }
 
@@ -308,16 +458,30 @@ func (g *Guests) admit(id int64, username string) *Guest {
 	return g.Admit(id, username)
 }
 
-// guestMessage: a guest talks to its agents right in the chat.
+const guestHelp = `Привет! Это Claude — ИИ-помощник, который не только отвечает, но и сам делает: пишет и запускает код, считает, разбирает тексты, создаёт файлы. Работает в своей отдельной песочнице.
+
+Просто напиши задачу обычным сообщением. Например:
+• «Придумай план поездки на 3 дня в Казань с бюджетом»
+• «Напиши на Python программу, которая считает, сколько дней до моего дня рождения, и запусти её»
+• «Сделай простую веб-страницу-открытку с поздравлением»
+
+Пока Claude работает, я показываю, что он делает, ответ придёт сюда же. Можно продолжать разговор — он помнит контекст.
+
+/new — начать новую тему
+/usage — сколько потрачено из недельного лимита
+/help — это сообщение
+Все разговоры и что создано — кнопка «Агенты».`
+
+// guestMessage: a guest talks to its agents right in the chat, and sees their steps.
 func (t *Telegram) guestMessage(x *Guest, chat int64, text string) {
 	g := t.guests
 	switch {
-	case strings.HasPrefix(text, "/start"):
-		t.sendTo(chat, "Привет! Здесь агенты Claude. Пиши задачу сообщением, ответ придёт сюда же.\n/new: начать с новым агентом\n/usage: сколько потрачено за неделю\nВсе агенты на доске: кнопка «Агенты».", true)
+	case strings.HasPrefix(text, "/start"), text == "/help":
+		t.sendTo(chat, guestHelp, true)
 		return
 	case text == "/new":
 		g.SetCurrent(x, "")
-		t.sendTo(chat, "Хорошо, следующее сообщение начнёт нового агента.", false)
+		t.sendTo(chat, "Хорошо, следующее сообщение начнёт новую тему.", false)
 		return
 	case text == "/usage":
 		spent, limit := g.Budget(x)
@@ -325,28 +489,61 @@ func (t *Telegram) guestMessage(x *Guest, chat int64, text string) {
 		return
 	}
 	stop := make(chan struct{})
-	sid, err := g.Ask(x, x.Current, text, func(sid, answer string, err error) {
+	var mu sync.Mutex
+	status, steps, said := 0, 0, ""
+	progress := func(s Step) {
+		mu.Lock()
+		defer mu.Unlock()
+		if s.Text != "" { // what it says between steps goes as messages; the last one is the answer
+			if said != "" {
+				t.sendLong(chat, said)
+			}
+			said = s.Text
+			return
+		}
+		steps++
+		line := stepLine(steps, s.Tool, s.Arg)
+		if status == 0 {
+			status = t.sendTo(chat, line, false)
+		} else {
+			t.edit(chat, status, line)
+		}
+	}
+	sid, err := g.Ask(x, x.Current, text, progress, func(sid, answer string, err error) {
 		close(stop)
+		mu.Lock()
+		defer mu.Unlock()
+		if status != 0 {
+			t.edit(chat, status, fmt.Sprintf("✓ готово, шагов: %d", steps))
+		}
 		if err != nil {
 			t.sendTo(chat, "Не получилось: "+err.Error(), false)
 			return
 		}
 		if answer == "" {
-			answer = "(агент ничего не ответил)"
+			answer = said
 		}
-		for r := []rune(answer); len(r) > 0; {
-			n := min(len(r), 4000)
-			t.sendTo(chat, string(r[:n]), false)
-			r = r[n:]
+		if answer == "" {
+			answer = "(Claude ничего не ответил)"
 		}
+		t.sendLong(chat, answer)
 	})
 	switch {
 	case errors.Is(err, errOverCap):
 		t.sendTo(chat, "Лимит на эту неделю исчерпан. /usage покажет траты.", false)
 	case errors.Is(err, errNoKey):
-		t.sendTo(chat, "Агенты ещё не подключены, попробуй чуть позже.", false)
+		t.sendTo(chat, "Агенты ещё не включены: владелец бота пока их не подключил. Я ему уже написал — попробуй чуть позже.", false)
+		t.mu.Lock()
+		tell := time.Since(t.noKeyAt) > time.Hour
+		if tell {
+			t.noKeyAt = time.Now()
+		}
+		t.mu.Unlock()
+		if tell {
+			t.send("@" + x.Name + " пишет агентам, а ключ API для гостей ещё не подключён (~/.claude/suparagent/guest-api-key).")
+		}
 	case errors.Is(err, errBusy):
-		t.sendTo(chat, "Агент ещё отвечает на прошлое сообщение.", false)
+		t.sendTo(chat, "Claude ещё отвечает на прошлое сообщение, подожди немного.", false)
 	case err != nil:
 		t.sendTo(chat, "Не получилось: "+err.Error(), false)
 	default:

@@ -588,7 +588,7 @@ func (sp *space) routes(files http.Handler) *http.ServeMux {
 			return
 		}
 		if sp.guest != nil {
-			sid, err := sp.g.Ask(sp.guest, in.ID, in.Text, func(sid, _ string, err error) {
+			sid, err := sp.g.Ask(sp.guest, in.ID, in.Text, nil, func(sid, _ string, err error) {
 				if err != nil {
 					log.Printf("guests: @%s %s: %v", sp.guest.Name, sid, err)
 				}
@@ -648,6 +648,18 @@ func serve(cfg Config, static fs.FS) error {
 	if cfg.TgToken != "" {
 		tg = newTelegram(cfg.TgToken, cfg.PublicURL, cfg.DataDir)
 		tg.guests = guests
+		tg.deliver = func(id, text string) error {
+			cwd, transcript, ok := owner.st.sessionFiles(id)
+			if !ok {
+				return errors.New("агент не найден")
+			}
+			for _, a := range owner.st.Agents() {
+				if p, _ := a["pending"].(map[string]any); a["id"] == id && p != nil {
+					return errors.New("агент ждёт ответа на запрос разрешения: ответь в его сессии")
+				}
+			}
+			return sendToSession(id, cwd, transcript, text)
+		}
 		tg.Start()
 		owner.watch(tg.OnSnapshot)
 	} else {
