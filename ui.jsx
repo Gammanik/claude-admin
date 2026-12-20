@@ -363,23 +363,28 @@ function PRSummary({ prs }) {
 }
 
 function PRList({ prs, big }) {
+  const [open, setOpen] = React.useState(() => new Set());
   if (!prs || !prs.length) return null;
-  // group consecutive PRs by repo so several MRs in one repo read as one cluster
-  const groups = [];
+  // one cluster per repo: its count, the latest 3 PRs, the rest behind "+N"
+  const groups = [], byRepo = {};
   prs.forEach((pr) => {
-    let g = groups[groups.length - 1];
-    if (!g || g.repo !== pr.repo) { g = { repo: pr.repo, items: [] }; groups.push(g); }
+    let g = byRepo[pr.repo];
+    if (!g) { g = byRepo[pr.repo] = { repo: pr.repo, items: [] }; groups.push(g); }
     g.items.push(pr);
   });
+  const flip = (repo) => (e) => { e.stopPropagation(); setOpen((s) => { const n = new Set(s); n.has(repo) ? n.delete(repo) : n.add(repo); return n; }); };
   return React.createElement("div", { className: "pr-list" + (big ? " big" : "") },
-    groups.map((g, gi) =>
-      g.items.length === 1
-        ? React.createElement(PRNum, { key: gi, pr: g.items[0], big })
-        : React.createElement("span", { className: "pr-grp", key: gi },
-            React.createElement("span", { className: "pr-grp-head" }, prHead(g.items[0]).head),
-            g.items.map((pr, ii) => React.createElement(PRNum, { key: ii, pr, big, bare: true }))
-          )
-    )
+    groups.map((g) => {
+      if (g.items.length === 1) return React.createElement(PRNum, { key: g.repo, pr: g.items[0], big });
+      const all = open.has(g.repo), rest = g.items.length - 3;
+      const shown = all ? g.items : g.items.slice(-3);
+      return React.createElement("span", { className: "pr-grp", key: g.repo },
+        React.createElement("span", { className: "pr-grp-head" }, prHead(g.items[0]).head),
+        React.createElement("span", { className: "pr-grp-n", title: g.items.length + " PRs in " + g.repo }, g.items.length),
+        shown.map((pr) => React.createElement(PRNum, { key: pr.num, pr, big, bare: true })),
+        rest > 0 && React.createElement("button", { className: "pr-more", onClick: flip(g.repo), title: all ? "show the latest 3" : "show all " + g.items.length }, all ? "less" : "+" + rest)
+      );
+    })
   );
 }
 

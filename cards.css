@@ -534,6 +534,9 @@
 .pr-list.big .pr-grp-head { font-size: 11.5px; }
 .pr-grp .pr-chip { border: none; background: none; padding: 1px 4px; border-radius: 5px; }
 .pr-grp .pr-chip:hover { background: var(--panel-3); }
+.pr-grp-n { font-size: 10px; font-weight: 600; color: var(--text-dim); background: var(--panel-3); border-radius: var(--r-pill); padding: 0 6px; line-height: 16px; }
+.pr-more { font: inherit; font-size: 10.5px; color: var(--text-dim); background: none; border: 0; padding: 1px 4px; border-radius: 5px; cursor: pointer; }
+.pr-more:hover { background: var(--panel-3); color: var(--text-bright); }
 
 /* GitHub-style #NN reference inside markdown messages */
 .gh-ref { color: var(--blue); text-decoration: none; font-weight: 500; cursor: pointer; }
