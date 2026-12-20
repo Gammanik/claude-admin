@@ -181,7 +181,7 @@ function Composer({ agentName, value, onChange, onSend, onEmptyEnter, pendingAct
 function rLineClass(s) { const t = (s || "").trimStart(); return "rline " + (t[0] === "$" ? "tool" : t[0] === "✓" ? "ok" : t[0] === "✗" ? "bad" : t[0] === "+" ? "add" : (t[0] === "-" || t[0] === "−") ? "del" : "think"); }
 function txLineClass(s) { const t = (s || "").trimStart(); return "tx-rline " + (t[0] === "$" ? "tool" : t[0] === "✓" ? "ok" : t[0] === "✗" ? "bad" : t[0] === "+" ? "add" : (t[0] === "-" || t[0] === "−") ? "del" : "think"); }
 function Reasoning({ lines, live }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   return (
     React.createElement("div", { className: "tx-reason" },
       React.createElement("button", { className: "tx-reason-head", onClick: () => setOpen((o) => !o) },
