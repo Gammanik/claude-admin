@@ -564,7 +564,7 @@ func serve(cfg Config, static fs.FS) error {
 			http.Error(w, "bad request", 400)
 			return
 		}
-		cwd, ok := st.sessionCWD(in.ID)
+		cwd, transcript, ok := st.sessionFiles(in.ID)
 		if !ok {
 			http.Error(w, "unknown session", 404)
 			return
@@ -575,10 +575,12 @@ func serve(cfg Config, static fs.FS) error {
 				return
 			}
 		}
-		if err := sendToSession(in.ID, cwd, in.Text); err != nil {
+		if err := sendToSession(in.ID, cwd, transcript, in.Text); err != nil {
 			code := 500
 			if errors.Is(err, errInTerminal) {
 				code = 409
+			} else if errors.Is(err, errNotDelivered) {
+				code = 504
 			}
 			http.Error(w, err.Error(), code)
 			return

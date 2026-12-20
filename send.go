@@ -10,11 +10,15 @@ package main
 //   - a session nobody runs: `claude --bg --resume <id> <text>` continues it in
 //     the background under the same id.
 //   - an interactive session open in a terminal: refused, type there.
+// Delivery is confirmed by the transcript: Claude Code appends the prompt (or,
+// when the agent is busy, a queue-operation enqueue with it) within seconds.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -91,7 +95,45 @@ close
 wait
 `
 
-func sendToSession(sessionID, cwd, text string) error {
+var errNotDelivered = errors.New("the session did not take the message (nothing in its transcript): check it and send again")
+
+func sendToSession(sessionID, cwd, transcript, text string) error {
+	var from int64
+	if fi, err := os.Stat(transcript); err == nil {
+		from = fi.Size()
+	}
+	if err := deliver(sessionID, cwd, text); err != nil {
+		return err
+	}
+	if !waitInTranscript(transcript, from, text, 12*time.Second) {
+		return errNotDelivered
+	}
+	return nil
+}
+
+func waitInTranscript(path string, from int64, text string, wait time.Duration) bool {
+	line := strings.TrimSpace(strings.SplitN(strings.TrimSpace(text), "\n", 2)[0])
+	if r := []rune(line); len(r) > 60 {
+		line = string(r[:60])
+	}
+	q, _ := json.Marshal(line)
+	needle := q[1 : len(q)-1]
+	for end := time.Now().Add(wait); time.Now().Before(end); time.Sleep(500 * time.Millisecond) {
+		f, err := os.Open(path)
+		if err != nil {
+			continue
+		}
+		_, _ = f.Seek(from, io.SeekStart)
+		b, _ := io.ReadAll(io.LimitReader(f, 8<<20))
+		_ = f.Close()
+		if bytes.Contains(b, needle) {
+			return true
+		}
+	}
+	return false
+}
+
+func deliver(sessionID, cwd, text string) error {
 	mu, _ := sendLocks.LoadOrStore(sessionID, &sync.Mutex{})
 	mu.(*sync.Mutex).Lock()
 	defer mu.(*sync.Mutex).Unlock()
@@ -120,13 +162,13 @@ func sendToSession(sessionID, cwd, text string) error {
 	return nil
 }
 
-func (st *Store) sessionCWD(id string) (string, bool) {
+func (st *Store) sessionFiles(id string) (cwd, transcript string, ok bool) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	for _, s := range st.sessions {
+	for path, s := range st.sessions {
 		if s.ID == id {
-			return s.CWD, true
+			return s.CWD, path, true
 		}
 	}
-	return "", false
+	return "", "", false
 }
