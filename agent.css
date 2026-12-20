@@ -120,6 +120,8 @@
   --row: 20px;
   padding: 0 2px 0; line-height: var(--row);
 }
+/* a floating or bottom-stuck message box covers the page bottom: keep that room */
+.page:not(.page-docked) .thread { padding-bottom: var(--cmp-float-h, 0px); }
 /* last line glues to the composer divider (mirror of the top) */
 .thread > :last-child { margin-bottom: 0; }
 /* bottom-anchored: the newest line hugs the composer (free space sits above the first line);

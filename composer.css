@@ -81,3 +81,11 @@ body.cmp-moving, body.cmp-moving * { user-select: none; cursor: grabbing; }
   .cmp.movable { padding-left: 12px; }
   .cmp-move { display: none; }
 }
+
+/* stuck to the bottom: full width, a "> " prompt, like the Claude Code CLI input */
+.cmp.floating.stuck { left: 8px; right: 8px; bottom: 8px; width: auto; border-radius: 8px; box-shadow: none; background: var(--bg); }
+.cmp-prompt { flex: none; align-self: flex-start; font: 13.5px/1.55 var(--mono); padding: 2px 0; color: var(--text-faint); }
+.cmp-snap {
+  position: fixed; left: 8px; right: 8px; bottom: 8px; height: 46px; z-index: 59; pointer-events: none;
+  border: 1px dashed var(--accent); border-radius: 8px; background: var(--accent-soft);
+}

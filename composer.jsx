@@ -4,6 +4,8 @@
    (remembered per place in localStorage), a double click on it goes back to auto.
    movable: the dots carry it anywhere on screen; once floating, the right edge
    sets the width and each corner width and height at once; double click on the dots puts it back.
+   Dropped at the bottom of the screen it sticks there full width with a "> " prompt, like the
+   Claude Code CLI input; dragging the dots up lets it float again.
    No labels inside the box; a click anywhere in it puts the caret in the text.
    FloatComposer — a movable box that floats from the start; errors go to a toast.
    exports: window.Composer, window.FloatComposer
@@ -13,7 +15,7 @@ const { useState, useEffect, useRef } = React;
 
 const MIN = 22, MINW = 260, AUTO_MAX = 220; // px
 
-function Composer({ movable, floatDefault, onBox, value, onChange, onSend, onEmptyEnter, pendingActive, onOptNav, onOptAccept, autoFocus, registerFocus, inline, place }) {
+function Composer({ movable, floatDefault, value, onChange, onSend, onEmptyEnter, pendingActive, onOptNav, onOptAccept, autoFocus, registerFocus, inline, place }) {
   const ref = useRef(null);
   const key = "aa.composerH." + (place || "agent");
   const [h, setH] = useState(() => +localStorage.getItem(key) || 0);
@@ -77,11 +79,21 @@ function Composer({ movable, floatDefault, onBox, value, onChange, onSend, onEmp
   /* placement: null = in the page; {x, b, w} = floating, left / bottom / width in px */
   const posKey = "aa.cmpPos." + (place || "agent");
   const boxRef = useRef(null);
+  const [snapping, setSnapping] = useState(false);
   const [pos, setPos] = useState(() => {
     if (!movable) return null;
     try { return JSON.parse(localStorage.getItem(posKey)) || (floatDefault ? floatDefault() : null); } catch (e) { return null; }
   });
-  useEffect(() => { if (onBox && boxRef.current) onBox(boxRef.current); }, [pos, h]);
+  /* while it floats or sticks to the bottom, pages under it keep room at their bottom (--cmp-float-h) */
+  useEffect(() => {
+    const el = boxRef.current, root = document.documentElement;
+    if (!pos || !el) return;
+    const put = () => root.style.setProperty("--cmp-float-h", Math.round(innerHeight - el.getBoundingClientRect().top + 12) + "px");
+    put();
+    const ro = new ResizeObserver(put); ro.observe(el);
+    return () => { ro.disconnect(); root.style.removeProperty("--cmp-float-h"); };
+  }, [pos, h]);
+  const stuck = pos && pos.dock;
 
   /* one gesture for every handle: dx/dy of the pointer → new placement and height */
   /* one gesture for every handle: it moves some sides of the box (screen px); the other sides stay put,
@@ -89,12 +101,15 @@ function Composer({ movable, floatDefault, onBox, value, onChange, onSend, onEmp
   const gesture = (e, sides) => {
     if (e.target.closest("button")) return;
     e.preventDefault();
-    const r = boxRef.current.getBoundingClientRect();
+    const r0 = boxRef.current.getBoundingClientRect();
+    const stuck = pos && pos.dock;
+    const fw = Math.min(560, innerWidth - 16), fl = Math.max(8, Math.min(innerWidth - 8 - fw, e.clientX - 12));
+    const r = stuck && sides === "move" ? { left: fl, right: fl + fw, top: r0.top, bottom: r0.bottom, height: r0.height } : r0;
     const h0 = ref.current.getBoundingClientRect().height;
     const extra = r.height - h0;
     const minH = MIN + extra, M = 8;
     const x0 = e.clientX, y0 = e.clientY;
-    let lp = null, lh = h0;
+    let lp = null, lh = h0, snap = false;
     setDrag(true);
     document.body.classList.add("cmp-moving");
     const move = (ev) => {
@@ -110,6 +125,8 @@ function Composer({ movable, floatDefault, onBox, value, onChange, onSend, onEmp
         if (sides.includes("b")) B = Math.max(T + minH, Math.min(innerHeight - M, B + dy));
       }
       if (sides !== "move" && (sides.includes("t") || sides.includes("b"))) { lh = Math.round(B - T - extra); setH(lh); }
+      if (sides === "move") { snap = ev.clientY > innerHeight - 36; setSnapping(snap); }
+      if (stuck && sides !== "move") return;
       if (pos || sides === "move" || sides.includes("l") || sides.includes("r") || sides.includes("b")) {
         lp = { x: Math.round(L), w: Math.round(R - L), b: Math.round(innerHeight - B) };
         setPos(lp);
@@ -119,8 +136,10 @@ function Composer({ movable, floatDefault, onBox, value, onChange, onSend, onEmp
       removeEventListener("pointermove", move); removeEventListener("pointerup", up);
       setDrag(false);
       document.body.classList.remove("cmp-moving");
+      setSnapping(false);
       if (lh !== h0) localStorage.setItem(key, String(lh));
-      if (lp) localStorage.setItem(posKey, JSON.stringify(lp));
+      if (snap) lp = { dock: "bottom" };
+      if (lp) { setPos(lp); localStorage.setItem(posKey, JSON.stringify(lp)); }
     };
     addEventListener("pointermove", move); addEventListener("pointerup", up);
   };
@@ -145,37 +164,30 @@ function Composer({ movable, floatDefault, onBox, value, onChange, onSend, onEmp
   if (inline) return <div className="cmp cmp-inline">{input}{sendBtn}</div>;
 
   return (
-    <div ref={boxRef} className={"cmp" + (drag ? " dragging" : "") + (h ? " sized" : "") + (movable ? " movable" : "") + (pos ? " floating" : "")}
-      style={pos ? { left: pos.x, bottom: pos.b, width: pos.w } : null}
+    <>
+    <div ref={boxRef} className={"cmp" + (drag ? " dragging" : "") + (h ? " sized" : "") + (movable ? " movable" : "") + (pos ? " floating" : "") + (stuck ? " stuck" : "")}
+      style={pos && !stuck ? { left: pos.x, bottom: pos.b, width: pos.w } : null}
       onMouseDown={(e) => { if (e.target === e.currentTarget || e.target.classList.contains("cmp-row")) { e.preventDefault(); ref.current && ref.current.focus(); } }}>
       <div className="cmp-grip" onPointerDown={topEdge} onDoubleClick={resetH} title="drag to resize · double click: auto height" />
       {movable && <span className="cmp-move" onPointerDown={moveBy} onDoubleClick={dock} title={pos ? "drag to move · double click: back in place" : "drag to move anywhere"} />}
-      {pos && <>
+      {pos && !stuck && <>
         <div className="cmp-w" onPointerDown={rightEdge} title="drag for width" />
         <div className="cmp-c tl" onPointerDown={corner(true, true)} />
         <div className="cmp-c tr" onPointerDown={corner(true, false)} />
         <div className="cmp-c bl" onPointerDown={corner(false, true)} />
         <div className="cmp-c br" onPointerDown={corner(false, false)} />
       </>}
-      <div className="cmp-row">{input}{sendBtn}</div>
+      <div className="cmp-row">{stuck && <span className="cmp-prompt">&gt;</span>}{input}{sendBtn}</div>
     </div>
+    {snapping && <div className="cmp-snap" />}
+    </>
   );
 }
 
-/* a floating box in the bottom-right corner; pages under it keep room at their bottom (--cmp-float-h) */
+/* a box floating in the bottom-right corner from the start */
 function FloatComposer({ place, targets }) {
   const [drafts, setDrafts] = useState({});
   const cur = targets[0];
-  const ro = useRef(null);
-  const root = document.documentElement;
-  const onBox = (el) => {
-    const put = () => root.style.setProperty("--cmp-float-h", Math.round(innerHeight - el.getBoundingClientRect().top + 12) + "px");
-    put();
-    if (ro.current) ro.current.disconnect();
-    ro.current = new ResizeObserver(put); ro.current.observe(el);
-  };
-  useEffect(() => () => { if (ro.current) ro.current.disconnect(); root.style.removeProperty("--cmp-float-h"); }, [!!cur]);
-
   if (!cur) return null;
   const send = (t) => {
     if (!window.liveSend) { window.toast("not connected"); return; }
@@ -185,7 +197,7 @@ function FloatComposer({ place, targets }) {
   const def = () => { const w = Math.min(560, Math.max(320, innerWidth * 0.36)); return { x: innerWidth - w - 24, b: 20, w }; };
   return (
     <div className="cmp-float" onKeyDown={(e) => e.stopPropagation()}>
-      <Composer place={place} movable floatDefault={def} onBox={onBox}
+      <Composer place={place} movable floatDefault={def}
         value={drafts[cur.id] || ""} onChange={(v) => setDrafts((d) => ({ ...d, [cur.id]: v }))} onSend={send} />
     </div>
   );
