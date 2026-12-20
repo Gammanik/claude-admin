@@ -20,6 +20,69 @@ function ViewSwitch({ view, onSwitch }) {
   );
 }
 
+/* right panel for a topic: summaries and statuses of its agents on top, their recent chat below, one composer */
+function TopicPanel({ topic, list, onPick }) {
+  const [to, setTo] = useState(null);
+  const [draft, setDraft] = useState("");
+  const [note, setNote] = useState("");
+  const kind = (a) => window.statusMeta(a).key;
+  const sorted = list.slice().sort((a, b) => (RANK[kind(a)] ?? 9) - (RANK[kind(b)] ?? 9) || a.secAgo - b.secAgo);
+  const target = (to && sorted.find((a) => a.id === to)) || sorted[0];
+  const MD = window.MD;
+  const send = () => {
+    const t = draft.trim();
+    if (!t || !target) return;
+    setDraft("");
+    if (!window.liveSend) { setNote("not connected"); return; }
+    window.liveSend(target.id, t).then((err) => setNote(err ? "not sent: " + err : "sent to " + (target.title || target.name)));
+  };
+  return (
+    <div className="tpp">
+      <div className="tpp-top"><b>{topic.title}</b><span>{list.length} {list.length === 1 ? "agent" : "agents"}</span></div>
+      <div className="tpp-scroll">
+        {!sorted.length && <div className="tpp-none">no agents in this topic</div>}
+        <div className="tpp-sum">
+          {sorted.map((a) => {
+            const m = window.statusMeta(a);
+            return (
+              <div key={a.id} className="tpp-row" onClick={() => onPick(a.id)}>
+                <span className="tpp-line"><span className={"tp-st st-" + m.key}>{m.label}</span>
+                  <b>{a.title}</b><span className="tpp-dim">{window.fmtAgo(a.secAgo)}{a.todosTotal ? " · " + a.todosDone + "/" + a.todosTotal + " tasks" : ""}{a.prs && a.prs.length ? " · " + a.prs.slice(0, 2).map((p) => p.id).join(" ") + (a.prs.length > 2 ? " +" + (a.prs.length - 2) : "") : ""}</span></span>
+                {a.summary && <span className="tpp-note">{a.summary}</span>}
+              </div>
+            );
+          })}
+        </div>
+        <div className="tpp-chat">
+          {sorted.map((a) => {
+            const msgs = (a.chat || []).slice(-3);
+            if (!msgs.length) return null;
+            return (
+              <div key={a.id} className="tpp-blk">
+                <div className="tpp-who" onClick={() => onPick(a.id)}>{a.title}</div>
+                {msgs.map((m, i) => m.who === "user"
+                  ? <div key={i} className="tpp-user">{m.text.length > 400 ? m.text.slice(0, 400) + "…" : m.text}</div>
+                  : <div key={i} className="tpp-agent">{MD ? <MD text={m.text.length > 900 ? m.text.slice(0, 900) + "…" : m.text} repo={a.repo} /> : m.text}</div>)}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div className="tpp-comp">
+        {sorted.length > 1 && (
+          <select value={target ? target.id : ""} onChange={(e) => setTo(e.target.value)}>
+            {sorted.map((a) => <option key={a.id} value={a.id}>to: {a.title}</option>)}
+          </select>
+        )}
+        <textarea rows={2} value={draft} placeholder={target ? "Message " + (target.title || "agent") + "…" : "no agent"}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } e.stopPropagation(); }} />
+        {note && <span className="tpp-flash">{note}</span>}
+      </div>
+    </div>
+  );
+}
+
 function TopicsView({ agents, now, view, onSwitch }) {
   const [topics, setTopics] = useState(window.SEED_TOPICS || []);
   const [of, setOf] = useState(window.SEED_TOPICOF || {});
@@ -270,7 +333,9 @@ function TopicsView({ agents, now, view, onSwitch }) {
         <>
           <div className="tp-grip" onMouseDown={startResize} onDoubleClick={() => setPct(42)} title="drag to resize, double-click to reset" />
           <div className="tp-side" style={{ width: pct + "%" }}>
-            {openAgent
+            {cur && cur[0] === "t" && byId[cur.slice(2)]
+              ? <TopicPanel key={cur} topic={byId[cur.slice(2)]} list={subtree(cur.slice(2))} onPick={(id) => moveTo("a:" + id)} />
+              : openAgent
               ? React.createElement(Detail, { key: openAgent.id, agentId: openAgent.id, agent: openAgent, docked: true, onClose: () => setShown(false) })
               : <div className="tp-empty">{cur ? "no agents here" : "pick a topic or an agent"}</div>}
           </div>
