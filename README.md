@@ -49,11 +49,14 @@ background sessions; it ships with macOS).
 
 ```bash
 git clone https://github.com/Gammanik/claude-admin && cd claude-admin
-go build -o suparagent .
-./suparagent install-hooks           # shows what it would add to ~/.claude/settings.json
-./suparagent install-hooks --write   # adds it (backup: settings.json.bak-suparagent)
-./suparagent --open                  # → http://127.0.0.1:4317
+make install          # builds into ~/.local/bin and adds the hooks (backup: settings.json.bak-suparagent)
+suparagent --open     # → http://127.0.0.1:4317
 ```
+
+Or download a prebuilt binary for macOS or Linux from
+[Releases](https://github.com/Gammanik/claude-admin/releases) and run
+`suparagent install-hooks` (shows what it would add to `~/.claude/settings.json`), then
+`suparagent install-hooks --write`.
 
 The hooks only append one line per event to `~/.claude/suparagent/events.jsonl`; without
 them the board still works and guesses status from transcripts.

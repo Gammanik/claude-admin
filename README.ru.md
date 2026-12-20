@@ -47,11 +47,14 @@
 
 ```bash
 git clone https://github.com/Gammanik/claude-admin && cd claude-admin
-go build -o suparagent .
-./suparagent install-hooks           # покажет, что добавится в ~/.claude/settings.json
-./suparagent install-hooks --write   # применит (бэкап: settings.json.bak-suparagent)
-./suparagent --open                  # → http://127.0.0.1:4317
+make install          # соберёт в ~/.local/bin и поставит хуки (бэкап: settings.json.bak-suparagent)
+suparagent --open     # → http://127.0.0.1:4317
 ```
+
+Или скачайте готовый бинарник для macOS или Linux из
+[Releases](https://github.com/Gammanik/claude-admin/releases) и запустите
+`suparagent install-hooks` (покажет, что добавится в `~/.claude/settings.json`), затем
+`suparagent install-hooks --write`.
 
 Хуки только дописывают по строке на событие в `~/.claude/suparagent/events.jsonl`; без них
 доска тоже работает и угадывает статус по транскриптам.
