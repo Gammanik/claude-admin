@@ -32,7 +32,7 @@ body.tp-resizing { user-select: none; cursor: col-resize; }
 
 .tp { margin: 0; }
 .tp + .tp { margin-top: 2px; }
-.tp-head { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 3px 8px; border-radius: 5px;
+.tp-head { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 3px 8px; border-radius: 5px;
   border: 1px solid transparent; cursor: pointer; }
 .tp-head:hover { background: var(--card-hover); }
 .tp-head.over, .tp.over > .tp-head { border-color: var(--accent); background: var(--blue-soft); }
@@ -49,7 +49,7 @@ body.tp-resizing { user-select: none; cursor: col-resize; }
 .tp-acts button { width: 24px; height: 24px; border: 0; border-radius: 5px; background: none; color: var(--text-dim); cursor: pointer; font-size: 14px; }
 .tp-acts button:hover { background: var(--border); color: var(--text-bright); } .tp-acts .x:hover { color: var(--err); }
 
-.tp-body { margin: 2px 0 6px 15px; padding-left: 12px; border-left: 1px solid var(--border); }
+.tp-body { margin: 2px 0 6px 12px; padding-left: 12px; border-left: 1px solid var(--border); }
 .tp-body.flat { margin-left: 0; padding-left: 0; border-left: 0; }
 .tp-body:empty { min-height: 6px; }
 
@@ -103,8 +103,9 @@ body.tp-resizing { user-select: none; cursor: col-resize; }
 /* working = Claude orange: the count, the agent's title, the folder holding it */
 .topics-wrap { --claude: #d77757; }
 [data-theme="light"] .topics-wrap { --claude: #c15f3c; }
-.tp-ico { flex: none; color: var(--text-dim); align-self: center; }
-.tp-head.folded .tp-ico { color: var(--text-faint); }
+.tp-ico { flex: none; color: var(--text-faint); align-self: center; transition: transform var(--dur); }
+.tp-ico.open { transform: rotate(90deg); }
+.tp-head:hover .tp-ico { color: var(--text-dim); }
 .tp-name.busy, .tp-head.folded .tp-name.busy, .tp-title.busy, .tp-agent:hover .tp-title.busy, .tp-agent.cur .tp-title.busy, .tp-ico.busy, .tp-w { color: var(--claude); }
 .tp-w { font-weight: 600; }
 .tp-meta { display: inline-flex; align-items: baseline; gap: 10px; }

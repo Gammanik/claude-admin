@@ -284,11 +284,7 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
           onDragOver={(e) => { if (drag && !(drag.kind === "topic" && (drag.id === t.id || isUnder(t.id, drag.id)))) { e.preventDefault(); e.stopPropagation(); setOver(t.id); } }}
           onDragLeave={() => { if (over === t.id) setOver(null); }}
           onDrop={(e) => { e.preventDefault(); e.stopPropagation(); dropOn(t.id); }}>
-          <svg className={"tp-ico" + (on ? " busy" : "")} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
-            {t.collapsed
-              ? <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z" />
-              : <path d="M3 18.5V6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h7.4A1.5 1.5 0 0 1 20 8.7V10M3 18.5 5.6 11.1A1.5 1.5 0 0 1 7 10h13.6a1 1 0 0 1 .95 1.3l-2.3 7.6a1.5 1.5 0 0 1-1.44 1.1H4.5A1.5 1.5 0 0 1 3 18.5z" />}
-          </svg>
+          <svg className={"tp-ico" + (on ? " busy" : "") + (t.collapsed ? "" : " open")} width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 1.5 7 5l-3.5 3.5" /></svg>
           {editing === t.id ? (
             <input className="tp-edit" autoFocus defaultValue={t.title} onClick={(e) => e.stopPropagation()}
               onBlur={(e) => { upd(t.id, { title: e.target.value.trim() || t.title }); setEditing(null); }}
