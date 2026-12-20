@@ -332,7 +332,7 @@ func (st *Store) Agents() []map[string]any {
 			"cost": costUSD(s.Model, u, st.prices), "activeSec": int(s.ActiveSec),
 			"secAgo":    int(now.Sub(last).Seconds()),
 			"reasoning": s.Reasoning, "lastMsg": lastMsg, "chat": chat,
-			"prs": s.PRs, "todos": s.Todos, "todosDone": done, "todosTotal": total,
+			"prs": enrichPRs(s.PRs), "todos": s.Todos, "todosDone": done, "todosTotal": total,
 			"resume": "cd " + shellQuote(s.CWD) + " && claude --resume " + s.ID,
 			"live":   true,
 		}
@@ -442,6 +442,7 @@ func serve(cfg Config, static fs.FS) error {
 	}
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("/api/fs", fsHandler)
 	mux.HandleFunc("/api/agents", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, snapshot())
 	})

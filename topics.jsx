@@ -18,6 +18,7 @@ function ViewSwitch({ view, onSwitch, theme, onTheme }) {
     <div className="view-switch" onClick={(e) => e.stopPropagation()}>
       <button className={view === "board" ? "on" : ""} onClick={() => onSwitch("board")}>Board</button>
       <button className={view === "topics" ? "on" : ""} onClick={() => onSwitch("topics")}>Topics</button>
+      <button className={view === "files" ? "on" : ""} onClick={() => onSwitch("files")}>Files</button>
       {onTheme && <span className="theme-pick">{THEMES.map((t) => (
         <button key={t} className={"sw sw-" + t + (theme === t ? " on" : "")} title={t + " theme (t cycles)"} onClick={() => onTheme(t)} />
       ))}</span>}
@@ -126,10 +127,20 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
   walk("", null);
   ungrouped.forEach((a) => rows.push({ key: "a:" + a.id, kind: "a", id: a.id, parent: null }));
 
-  const rollup = (list) => {
-    const n = {};
-    list.forEach((a) => { const k = window.statusMeta(a).key; n[k] = (n[k] || 0) + 1; });
-    return { n, total: list.length };
+  const busy = (a) => window.statusMeta(a).key === "working";
+  /* "2/10": working agents of all, the working count in Claude orange; then the PRs they made */
+  const tally = (list) => {
+    const w = list.filter(busy).length, seen = {}, prs = [], by = {};
+    list.forEach((a) => (a.prs || []).forEach((p) => { if (!seen[p.id]) { seen[p.id] = 1; prs.push(p); by[p.id] = a.title; } }));
+    return { w, total: list.length, prs, who: (p) => by[p.id] };
+  };
+  const count = (list, solo) => {
+    const r = tally(list), MR = window.MRList;
+    return <span className="tp-meta">
+      {!solo && (r.total ? <span className="tp-n"><span className={r.w ? "tp-w" : ""}>{r.w}</span>/{r.total}</span> : "empty")}
+      {r.prs.length > 0 && MR && <MR prs={r.prs} label={r.prs.length + " mr"} className="tp-mr" who={solo ? null : r.who} />}
+      {solo && <span>{window.fmtAgo(list[0].secAgo)}</span>}
+    </span>;
   };
 
   const upd = (id, patch) => commit(topics.map((t) => t.id === id ? { ...t, ...patch } : t), of);
@@ -252,22 +263,21 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
     : byId[cur.slice(2)] ? urgent(subtree(cur.slice(2))) : null;
 
   const agentRow = (a) => {
-    const m = window.statusMeta(a), key = "a:" + a.id;
+    const key = "a:" + a.id;
     return (
       <div key={a.id} data-row={key} className={"tp-agent" + (sel.has(a.id) ? " sel" : "") + (cur === key ? " cur" : "")} draggable
         onDragStart={() => setDrag({ kind: "agent", id: a.id })} onDragEnd={() => { setDrag(null); setOver(null); }}
         onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) toggleSel(a.id); else moveTo(key); }} {...hold(key)}>
-        <span className="tp-title">{a.title}</span>
-        <span className="tp-sub">{a.repo}{a.branch ? " · " + a.branch : ""}</span>
-        <span className="tp-meta"><span className={"tp-st st-" + m.key}>{m.label}</span> · {window.fmtAgo(a.secAgo)}{a.cost > 0 ? " · $" + a.cost.toFixed(2) : ""}</span>
+        <span className={"tp-dot" + (busy(a) ? " busy" : "")} />
+        <span className={"tp-title" + (busy(a) ? " busy" : "")}>{a.title}</span>
+        {count([a], true)}
       </div>
     );
   };
 
   const topicBlock = (t) => {
-    const r = rollup(subtree(t.id)), key = "t:" + t.id;
-    const children = kids(t.id), mine = own(t.id);
-    const bits = Object.keys(r.n).sort((x, y) => RANK[x] - RANK[y]);
+    const list = subtree(t.id), key = "t:" + t.id;
+    const children = kids(t.id), mine = own(t.id), on = list.some(busy);
     return (
       <div key={t.id} className="tp">
         <div data-row={key} className={"tp-head" + (over === t.id ? " over" : "") + (t.collapsed ? " folded" : "") + (cur === key ? " cur" : "")} draggable
@@ -277,16 +287,19 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
           onDragOver={(e) => { if (drag && !(drag.kind === "topic" && (drag.id === t.id || isUnder(t.id, drag.id)))) { e.preventDefault(); e.stopPropagation(); setOver(t.id); } }}
           onDragLeave={() => { if (over === t.id) setOver(null); }}
           onDrop={(e) => { e.preventDefault(); e.stopPropagation(); dropOn(t.id); }}>
+          <svg className={"tp-ico" + (on ? " busy" : "")} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+            {t.collapsed
+              ? <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z" />
+              : <path d="M3 18.5V6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h7.4A1.5 1.5 0 0 1 20 8.7V10M3 18.5 5.6 11.1A1.5 1.5 0 0 1 7 10h13.6a1 1 0 0 1 .95 1.3l-2.3 7.6a1.5 1.5 0 0 1-1.44 1.1H4.5A1.5 1.5 0 0 1 3 18.5z" />}
+          </svg>
           {editing === t.id ? (
             <input className="tp-edit" autoFocus defaultValue={t.title} onClick={(e) => e.stopPropagation()}
               onBlur={(e) => { upd(t.id, { title: e.target.value.trim() || t.title }); setEditing(null); }}
               onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); if (e.key === "Escape") setEditing(null); e.stopPropagation(); }} />
           ) : (
-            <span className="tp-name" onDoubleClick={(e) => { e.stopPropagation(); setEditing(t.id); }}>{t.title}</span>
+            <span className={"tp-name" + (on ? " busy" : "")} onDoubleClick={(e) => { e.stopPropagation(); setEditing(t.id); }}>{t.title}</span>
           )}
-          <span className="tp-meta">{r.total
-            ? <>{r.total + (r.total === 1 ? " agent" : " agents")}{bits.map((k) => <span key={k}> · <span className={"tp-st st-" + k}>{r.n[k] + " " + LABEL[k]}</span></span>)}</>
-            : "empty"}</span>
+          {count(list)}
           <span className="tp-acts" onClick={(e) => e.stopPropagation()}>
             <button title="add sub-topic" onClick={() => addTopic(t.id)}>+</button>
             <button className="x" title="delete topic" onClick={() => removeTopic(t)}>×</button>
@@ -321,7 +334,7 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
             onDragOver={(e) => { if (drag) { e.preventDefault(); setOver(""); } }}
             onDragLeave={() => { if (over === "") setOver(null); }}
             onDrop={(e) => { e.preventDefault(); dropOn(""); }}>
-            <div className="tp-head static"><span className="tp-name">Ungrouped</span><span className="tp-meta">{ungrouped.length}</span></div>
+            <div className="tp-head static"><span className="tp-name">Ungrouped</span>{count(ungrouped)}</div>
             <div className="tp-body flat">{ungrouped.map(agentRow)}</div>
           </div>
         </div>

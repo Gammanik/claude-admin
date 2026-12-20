@@ -212,10 +212,13 @@ const PR_STATUS = {
   open:    { label: "open",    cls: "pr-open" },       // blue
   changes: { label: "changes", cls: "pr-changes" },    // amber
   draft:   { label: "draft",   cls: "pr-draft" },      // gray
+  closed:  { label: "closed",  cls: "pr-closed" },     // gray
 };
 const CHECK_GLYPH = { passing: "✓", failing: "✗", pending: "•" };
 const GH_ORG = "malaiinfra";
-function ghPrUrl(pr) { return "https://github.com/" + GH_ORG + "/" + pr.repo + "/pull/" + pr.num; }
+function ghPrUrl(pr) { return pr.url || "https://github.com/" + GH_ORG + "/" + pr.repo + "/pull/" + pr.num; }
+function prRepoPath(pr) { const m = /github\.com\/([^/]+\/[^/]+)/.exec(pr.url || ""); return m ? m[1] : GH_ORG + "/" + pr.repo; }
+function prTitle(pr) { return pr.title && pr.title !== "#" + pr.num ? pr.title : ""; }
 
 /* hover-card controller: keeps the popup alive while the cursor crosses the gap
    between the chip and the portal'd card, and lets a click PIN it open so you
@@ -260,25 +263,25 @@ function PRPreview({ pr, pos, pinned, onEnter, onLeave }) {
     },
       React.createElement("div", { className: "pr-pop-top" },
         React.createElement("span", { className: "pr-state " + st.cls }, React.createElement("span", { className: "pr-state-dot" }), st.label),
-        React.createElement("span", { className: "pr-pop-repo" }, "malaiinfra/" + pr.repo),
+        React.createElement("span", { className: "pr-pop-repo" }, prRepoPath(pr)),
         pr.env && React.createElement("span", { className: "pr-env" }, pr.env)
       ),
-      React.createElement("div", { className: "pr-pop-title" }, pr.title, " ", React.createElement("span", { className: "pr-pop-hash" }, "#" + pr.num)),
-      React.createElement("div", { className: "pr-pop-branch" },
+      React.createElement("div", { className: "pr-pop-title" }, prTitle(pr), " ", React.createElement("span", { className: "pr-pop-hash" }, "#" + pr.num)),
+      pr.base && React.createElement("div", { className: "pr-pop-branch" },
         "merge into ", React.createElement("code", null, pr.base),
         pr.stacked ? React.createElement("span", { className: "pr-stacked" }, " · stacked " + pr.stacked) : null
       ),
-      React.createElement("div", { className: "pr-pop-stats" },
+      pr.additions != null && React.createElement("div", { className: "pr-pop-stats" },
         React.createElement("span", { className: "pr-add" }, "+" + pr.additions),
         React.createElement("span", { className: "pr-del" }, "−" + pr.deletions),
         React.createElement("span", { className: "pr-files" }, pr.files + " files · " + pr.commits + " commits")
       ),
-      React.createElement("div", { className: "pr-pop-foot" },
-        React.createElement("span", { className: "pr-check pr-check-" + pr.checks }, (CHECK_GLYPH[pr.checks] || "•") + " " + pr.checks + " checks"),
-        pr.reviewers && pr.reviewers.length
+      (pr.checks || pr.updatedSec != null) && React.createElement("div", { className: "pr-pop-foot" },
+        pr.checks && React.createElement("span", { className: "pr-check pr-check-" + pr.checks }, (CHECK_GLYPH[pr.checks] || "•") + " " + pr.checks + " checks"),
+        pr.reviewers && (pr.reviewers.length
           ? React.createElement("span", { className: "pr-rev" }, pr.reviewers.join(", "))
-          : React.createElement("span", { className: "pr-rev dim" }, "no reviewers"),
-        React.createElement("span", { className: "pr-upd" }, fmtAgo(pr.updatedSec) + " ago")
+          : React.createElement("span", { className: "pr-rev dim" }, "no reviewers")),
+        pr.updatedSec != null && React.createElement("span", { className: "pr-upd" }, fmtAgo(pr.updatedSec) + " ago")
       ),
       React.createElement("a", {
         className: "pr-pop-open", href: ghPrUrl(pr), target: "_blank", rel: "noopener noreferrer",
@@ -362,8 +365,45 @@ function PRSummary({ prs }) {
   );
 }
 
+/* a count that opens the list of its PRs: state, number, title, the agent that made it (`who`) */
+function MRList({ prs, label, className, who }) {
+  const hp = useHoverPop();
+  if (!prs || !prs.length) return null;
+  const order = { open: 0, draft: 1, ready: 1, changes: 1, merged: 2, closed: 3 };
+  const list = prs.slice().sort((a, b) => (order[a.status] ?? 1) - (order[b.status] ?? 1) || (a.updatedSec ?? 1e12) - (b.updatedSec ?? 1e12) || b.num - a.num);
+  return React.createElement("button", {
+    ref: hp.ref, className: "mr-count " + (className || "") + (hp.pinned ? " pinned" : ""), title: prs.length + " PRs",
+    onMouseEnter: hp.open, onMouseLeave: hp.scheduleClose,
+    onClick: (e) => { e.stopPropagation(); hp.toggle(); },
+  }, label,
+    hp.pos && ReactDOM.createPortal(
+      React.createElement("div", {
+        className: "mr-pop" + (hp.pinned ? " pinned" : ""),
+        onMouseEnter: hp.cancelClose, onMouseLeave: hp.scheduleClose,
+        onMouseDown: (e) => e.stopPropagation(), onClick: (e) => e.stopPropagation(),
+        style: (function () {
+          const W = Math.min(420, window.innerWidth - 24), left = Math.max(12, Math.min(hp.pos.left, window.innerWidth - W - 12));
+          const flip = hp.pos.top > window.innerHeight - 260;
+          const s = { position: "fixed", left: left + "px", width: W + "px" };
+          if (flip) s.bottom = (window.innerHeight - hp.pos.anchorTop + 7) + "px"; else s.top = hp.pos.top + "px";
+          return s;
+        })() },
+        list.map((pr) => {
+          const st = PR_STATUS[pr.status] || PR_STATUS.open;
+          return React.createElement("a", { key: pr.id, className: "mr-row", href: ghPrUrl(pr), target: "_blank", rel: "noopener noreferrer" },
+            React.createElement("span", { className: "mr-state " + st.cls }, st.label),
+            React.createElement("span", { className: "mr-main" },
+              React.createElement("span", { className: "mr-title" }, prTitle(pr) || pr.repo),
+              React.createElement("span", { className: "mr-sub" }, pr.repo + " #" + pr.num + (who && who(pr) ? " · " + who(pr) : "") + (pr.updatedSec != null ? " · " + fmtAgo(pr.updatedSec) : ""))
+            )
+          );
+        })
+      ),
+      document.body)
+  );
+}
+
 function PRList({ prs, big }) {
-  const [open, setOpen] = React.useState(() => new Set());
   if (!prs || !prs.length) return null;
   // one cluster per repo: its count, the latest 3 PRs, the rest behind "+N"
   const groups = [], byRepo = {};
@@ -372,17 +412,12 @@ function PRList({ prs, big }) {
     if (!g) { g = byRepo[pr.repo] = { repo: pr.repo, items: [] }; groups.push(g); }
     g.items.push(pr);
   });
-  const flip = (repo) => (e) => { e.stopPropagation(); setOpen((s) => { const n = new Set(s); n.has(repo) ? n.delete(repo) : n.add(repo); return n; }); };
   return React.createElement("div", { className: "pr-list" + (big ? " big" : "") },
     groups.map((g) => {
       if (g.items.length === 1) return React.createElement(PRNum, { key: g.repo, pr: g.items[0], big });
-      const all = open.has(g.repo), rest = g.items.length - 3;
-      const shown = all ? g.items : g.items.slice(-3);
       return React.createElement("span", { className: "pr-grp", key: g.repo },
         React.createElement("span", { className: "pr-grp-head" }, prHead(g.items[0]).head),
-        React.createElement("span", { className: "pr-grp-n", title: g.items.length + " PRs in " + g.repo }, g.items.length),
-        shown.map((pr) => React.createElement(PRNum, { key: pr.num, pr, big, bare: true })),
-        rest > 0 && React.createElement("button", { className: "pr-more", onClick: flip(g.repo), title: all ? "show the latest 3" : "show all " + g.items.length }, all ? "less" : "+" + rest)
+        React.createElement(MRList, { prs: g.items, label: g.items.length, className: "pr-grp-n" })
       );
     })
   );
@@ -775,6 +810,7 @@ window.DeleteModal = DeleteModal;
 window.ClaudeStatus = ClaudeStatus;
 window.Sparkle = Sparkle;
 window.PRList = PRList;
+window.MRList = MRList;
 window.PRSummary = PRSummary;
 window.PR_STATUS = PR_STATUS;
 window.Avatar = Avatar;

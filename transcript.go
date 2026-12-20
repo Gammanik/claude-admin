@@ -26,12 +26,13 @@ type Todo struct {
 }
 
 type PR struct {
-	ID     string `json:"id"`
-	Repo   string `json:"repo"`
-	Num    int    `json:"num"`
-	URL    string `json:"url"`
-	Status string `json:"status"`
-	Title  string `json:"title"`
+	ID         string `json:"id"`
+	Repo       string `json:"repo"`
+	Num        int    `json:"num"`
+	URL        string `json:"url"`
+	Status     string `json:"status"`
+	Title      string `json:"title"`
+	UpdatedSec int    `json:"updatedSec,omitempty"`
 }
 
 type usage struct {

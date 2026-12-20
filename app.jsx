@@ -47,8 +47,8 @@ function EyeIcon({ off }) {
 const IS_PHONE = window.matchMedia("(max-width: 640px)").matches;
 
 function App() {
-  const [view, setView] = React.useState(() => location.hash === "#topics" ? "topics" : "board");
-  const switchView = (v) => { setView(v); history.replaceState(null, "", v === "topics" ? "#topics" : location.pathname + location.search); };
+  const [view, setView] = React.useState(() => location.hash === "#topics" ? "topics" : location.hash.startsWith("#files") ? "files" : "board");
+  const switchView = (v) => { setView(v); history.replaceState(null, "", v === "topics" ? "#topics" : v === "files" ? "#files" : location.pathname + location.search); };
   const [theme, setTheme] = useState(() => localStorage.getItem("aa.theme") || "dark");
   const [columns, setColumns] = useState(() => {
     try { const s = JSON.parse(localStorage.getItem("aa.columns")); if (Array.isArray(s) && s.length) return s; } catch (e) {}
@@ -488,7 +488,8 @@ function App() {
           <button className="add-col" onClick={addCol}>+ add column</button>
         </div>
       </div>
-      ) : TopicsView ? React.createElement(TopicsView, { agents, now, view, onSwitch: switchView, theme, onTheme: setTheme }) : null}
+      ) : view === "files" && window.FilesView ? React.createElement(window.FilesView, { agents, view, onSwitch: switchView, theme, onTheme: setTheme })
+        : TopicsView ? React.createElement(TopicsView, { agents, now, view, onSwitch: switchView, theme, onTheme: setTheme }) : null}
 
       {statusFilter && (
         <button className="filter-clear" onClick={() => setStatusFilter(null)}>

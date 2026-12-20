@@ -669,3 +669,23 @@
 
 .col-head { cursor: pointer; }
 .col-head input { cursor: text; }
+
+/* PR count that opens its list (board repo groups, topics) */
+.mr-count { font: inherit; cursor: pointer; border: 0; }
+button.pr-grp-n { font-family: inherit; }
+.mr-count:hover, .mr-count.pinned { color: var(--text-bright); }
+.mr-pop {
+  z-index: 90; padding: 6px; display: flex; flex-direction: column; gap: 1px; max-height: 60vh; overflow-y: auto;
+  background: var(--bg-raised, var(--panel)); border: 1px solid var(--border-2); border-radius: 10px;
+  box-shadow: var(--shadow-modal, var(--shadow)); font-family: var(--mono);
+}
+.mr-pop.pinned { box-shadow: var(--shadow-modal, var(--shadow)), 0 0 0 1.5px var(--accent-dim); }
+.mr-row { display: flex; align-items: baseline; gap: 10px; padding: 6px 8px; border-radius: 7px; text-decoration: none; color: var(--text); }
+.mr-row:hover { background: var(--panel-2); }
+.mr-state { flex: none; width: 52px; font-size: 10.5px; }
+.mr-main { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mr-title { font-size: 12px; color: var(--text-bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mr-sub { font-size: 10.5px; color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mr-state.pr-open { color: #3fb950; } .mr-state.pr-merged { color: #a371f7; } .mr-state.pr-draft, .mr-state.pr-closed { color: var(--text-dim); }
+.mr-state.pr-ready { color: var(--accent); } .mr-state.pr-changes { color: var(--waiting); }
+.pr-num.pr-closed, .pr-chip.pr-closed, .pr-state.pr-closed, .pr-sum-state.pr-closed, .gh-ref.pr-closed { color: var(--text-dim); }
