@@ -123,23 +123,11 @@ func (t *Telegram) poll() {
 			if m == nil || !strings.HasPrefix(m.Text, "/start") {
 				continue
 			}
-			t.mu.Lock()
-			claimed := false
-			if t.Owner == 0 { // first /start binds the bot to you; nobody else after that
-				t.Owner = m.From.ID
-				raw, _ := json.Marshal(t)
-				_ = os.MkdirAll(filepath.Dir(t.path), 0o755)
-				_ = os.WriteFile(t.path, raw, 0o600)
-				claimed = true
-			}
-			owner := t.Owner
-			t.mu.Unlock()
-			switch {
+			was := t.owner()
+			switch owner := t.claim(m.From.ID); {
 			case m.From.ID != owner:
 				_ = t.call("sendMessage", map[string]any{"chat_id": m.Chat.ID, "text": "Этот бот уже привязан к другому аккаунту."}, nil)
-			case claimed:
-				t.send("Готово, бот привязан к вам. Доска — кнопка «Агенты» слева от поля ввода; сюда буду писать, когда агент ждёт вас.")
-			default:
+			case was != 0:
 				t.send("Доска агентов:")
 			}
 		}
@@ -234,8 +222,28 @@ func (t *Telegram) ValidInitData(initData string) bool {
 	if json.Unmarshal([]byte(vals.Get("user")), &user) != nil {
 		return false
 	}
-	owner := t.owner()
-	return owner != 0 && user.ID == owner
+	if user.ID == 0 {
+		return false
+	}
+	return t.claim(user.ID) == user.ID
+}
+
+// claim binds the bot to the first account that reaches it (/start or the Mini
+// App with a valid signature) and returns the owner.
+func (t *Telegram) claim(id int64) int64 {
+	t.mu.Lock()
+	if t.Owner != 0 {
+		defer t.mu.Unlock()
+		return t.Owner
+	}
+	t.Owner = id
+	raw, _ := json.Marshal(t)
+	_ = os.MkdirAll(filepath.Dir(t.path), 0o755)
+	_ = os.WriteFile(t.path, raw, 0o600)
+	t.mu.Unlock()
+	log.Printf("telegram: bound to user %d", id)
+	go t.send("Готово, бот привязан к вам. Доска — кнопка «Агенты» слева от поля ввода; сюда буду писать, когда агент ждёт вас.")
+	return id
 }
 
 func hmacSHA256(key, msg []byte) []byte {
