@@ -37,10 +37,9 @@ body.tp-resizing { user-select: none; cursor: col-resize; }
 .tp-head:hover { background: var(--card-hover); }
 .tp-head.over, .tp.over > .tp-head { border-color: var(--accent); background: var(--blue-soft); }
 .tp-head.static:hover { background: none; }
-/* a group reads as a section heading: small spaced capitals, muted; folded = fainter */
+/* a group reads as a section heading: small spaced capitals, muted; the same at every level, folded or not */
 .tp-name { font: 600 11px/1.35 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-dim); }
 .tp-head:hover .tp-name { color: var(--text-bright); }
-.tp-head.folded .tp-name { color: var(--text-faint); }
 .tp-edit { font: 600 15px var(--sans); background: var(--card); color: var(--text-bright); border: 1px solid var(--accent);
   border-radius: 5px; padding: 2px 6px; outline: none; min-width: 200px; }
 .tp-meta { font: 11px var(--mono); color: var(--text-faint); margin-left: auto; white-space: nowrap; }
