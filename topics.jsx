@@ -242,11 +242,10 @@ function TopicsView({ agents, now, view, onSwitch }) {
         <div className="topics-in" onClick={(e) => e.stopPropagation()}>
           <div className="tp-top">
             <h1>Topics</h1>
-            <span className="foot-spacer" />
+            <ViewSwitch view={view} onSwitch={onSwitch} inline />
+            <button className="tp-add toggle" title="show / hide the agent panel (p)" onClick={() => setShown((v) => !v)}>{shown ? "hide panel" : "show panel"}</button>
             <button className="tp-add" onClick={() => addTopic("")}>+ topic</button>
             {ungrouped.some((a) => a.repo) && <button className="tp-add" title="put ungrouped agents into topics named after their repo" onClick={groupByRepo}>group by repo</button>}
-            <button className={"tp-add" + (shown ? " on" : "")} title="show / hide the agent panel (p)" onClick={() => setShown((v) => !v)}>{shown ? "hide panel" : "show panel"}</button>
-            <ViewSwitch view={view} onSwitch={onSwitch} inline />
           </div>
           {kids("").map(topicBlock)}
           <div className={"tp ungrouped" + (over === "" ? " over" : "")}
