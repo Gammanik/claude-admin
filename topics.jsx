@@ -153,7 +153,7 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
     return <span className="tp-meta">
       {!solo && (r.total ? <span className="tp-n"><span className={r.w ? "tp-w" : ""}>{r.w}</span>/{r.total}</span> : "empty")}
       {r.prs.length > 0 && MR && <MR prs={r.prs} label={r.prs.length + " mr"} className="tp-mr" who={solo ? null : r.who} />}
-      {solo && <span>{window.fmtAgo(list[0].secAgo)}</span>}
+      {solo && <span title={"last activity " + window.fmtAgoLong(list[0].secAgo) + " ago"}>{window.fmtAgo(list[0].secAgo)}</span>}
     </span>;
   };
 

@@ -14,16 +14,19 @@ function syncThemeColor() {
 new MutationObserver(syncThemeColor).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 syncThemeColor();
 
+/* one unit, the largest: now, 37m, 9h, 2d */
 function fmtAgo(s) {
-  s = Math.floor(s);
-  if (s < 0) s = 0;
-  if (s < 60) return s + "s";
-  const m = Math.floor(s / 60), r = s % 60;
-  if (m < 60) return m + "m" + (r < 10 ? "0" : "") + r + "s";
-  const h = Math.floor(m / 60), mm = m % 60;
-  if (h < 24) return h + "h" + (mm < 10 ? "0" : "") + mm + "m";
-  const d = Math.floor(h / 24);
-  return d + "d" + (h % 24) + "h";
+  s = Math.max(0, Math.floor(s));
+  if (s < 60) return "now";
+  if (s < 3600) return Math.floor(s / 60) + "m";
+  if (s < 86400) return Math.floor(s / 3600) + "h";
+  return Math.floor(s / 86400) + "d";
+}
+/* the exact form for a tooltip: 9h 26m */
+function fmtAgoLong(s) {
+  s = Math.max(0, Math.floor(s));
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return [d && d + "d", h && h + "h", m + "m"].filter(Boolean).join(" ");
 }
 
 /* status model — one source of truth */
@@ -331,7 +334,7 @@ function PRPreview({ pr, pos, pinned, onEnter, onLeave }) {
         pr.reviewers && (pr.reviewers.length
           ? React.createElement("span", { className: "pr-rev" }, pr.reviewers.join(", "))
           : React.createElement("span", { className: "pr-rev dim" }, "no reviewers")),
-        pr.updatedSec != null && React.createElement("span", { className: "pr-upd" }, fmtAgo(pr.updatedSec) + " ago")
+        pr.updatedSec != null && React.createElement("span", { className: "pr-upd" }, pr.updatedSec < 60 ? "just now" : fmtAgo(pr.updatedSec) + " ago")
       ),
       React.createElement("a", {
         className: "pr-pop-open", href: ghPrUrl(pr), target: "_blank", rel: "noopener noreferrer",
@@ -412,7 +415,7 @@ function MRRow({ pr, who }) {
     React.createElement("span", { className: "mr-state " + st.cls }, st.label),
     React.createElement("span", { className: "mr-main" },
       React.createElement("span", { className: "mr-title" }, prTitle(pr) || pr.repo),
-      React.createElement("span", { className: "mr-sub" }, "#" + pr.num + " · " + pr.repo + (w ? " · " + w : "") + (pr.updatedSec != null ? " · updated " + fmtAgo(pr.updatedSec) + " ago" : ""))
+      React.createElement("span", { className: "mr-sub" }, "#" + pr.num + " · " + pr.repo + (w ? " · " + w : "") + (pr.updatedSec != null ? " · updated " + (pr.updatedSec < 60 ? "just now" : fmtAgo(pr.updatedSec) + " ago") : ""))
     )
   );
 }
@@ -753,9 +756,8 @@ function CardSummary({ agent }) {
 }
 
 function fmtDur(sec) {
-  if (!sec) return "0m";
-  const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
-  return h ? h + "h " + m + "m" : m + "m";
+  if (!sec || sec < 60) return "0m";
+  return sec < 3600 ? Math.floor(sec / 60) + "m" : Math.floor(sec / 3600) + "h";
 }
 
 /* what the agent is doing right now, from Claude Code hooks (transcript guess without them) */
@@ -834,7 +836,7 @@ function LiveStats({ agent }) {
   return React.createElement(React.Fragment, null,
    React.createElement(PhaseLine, { agent }),
    React.createElement("div", { className: "card-live" },
-    React.createElement("span", { title: "active time: gaps under 2 min between transcript entries" }, fmtDur(agent.activeSec)),
+    React.createElement("span", { title: "worked " + fmtAgoLong(agent.activeSec || 0) + " (gaps under 2 min between transcript entries)" }, fmtDur(agent.activeSec)),
     React.createElement(Turns, { n: agent.turns }),
     React.createElement(TokenFlow, { agent: { tokIn: agent.tokIn || 0, tokOut: agent.tokOut || 0 } }),
     agent.todosTotal > 0 && React.createElement("span", { className: "todo", title: "todos from the agent's TodoWrite list" },
@@ -861,6 +863,7 @@ window.PR_STATUS = PR_STATUS;
 window.Avatar = Avatar;
 window.Battery = Battery;
 window.fmtAgo = fmtAgo;
+window.fmtAgoLong = fmtAgoLong;
 window.GitIcon = GitIcon;
 window.TrashIcon = TrashIcon;
 window.ReasoningStream = ReasoningStream;
