@@ -1,6 +1,7 @@
 /* Topics view: nested, Notion-like groups of agents. Arrow keys walk the tree like the vault graph
    (up/down: rows, left/right: fold or step out/in). A docked panel on the right (history + composer)
    follows the cursor on every node: an agent shows itself, a topic its most urgent agent; p shows/hides it.
+   Agents opened there stay as tabs on top of it (ctrl+[ / ctrl+] step through them, × or a middle click closes).
    Enter (long press on touch) makes a new sub-topic: inside a topic, or around the agent under the cursor. Drag agents/topics to regroup, ⌘/shift-click several to group them.
    State lives in board.json (topics + topicOf). */
 (function () {
@@ -10,24 +11,18 @@ const LABEL = { needs: "needs you", error: "error", working: "working", thinking
 const uid = () => "t" + Math.random().toString(36).slice(2, 9);
 const SIDE_KEY = "aa.sidePct";
 const SHOW_KEY = "aa.sideShown";
+const TABS_KEY = "aa.tabs";
 
 const THEMES = ["dark", "light", "beige"];
 
 function ViewSwitch({ view, onSwitch, theme, onTheme }) {
-  const me = window.ME || {}, as = window.VIEW_AS;
   return (
     <div className="view-switch" onClick={(e) => e.stopPropagation()}>
-      {as
-        ? <button className="on guest-on" title="back to your board" onClick={() => { location.href = "/"; }}>@{as} ×</button>
-        : (me.guests || []).map((x) => <button key={x.name} title={"@" + x.name + "'s board, read-only"} onClick={() => { location.href = "/?as=" + encodeURIComponent(x.name); }}>@{x.name}</button>)}
       <button className={view === "board" ? "on" : ""} onClick={() => onSwitch("board")}>Board</button>
       <button className={view === "topics" ? "on" : ""} onClick={() => onSwitch("topics")}>Topics</button>
-      {me.guest
-        ? <span className="spend" title={"your weekly limit: " + Math.round(me.pct || 0) + "% of the owner's spend"}>${(me.spent || 0).toFixed(2)} / ${(me.limit || 0).toFixed(2)}</span>
-        : <button className={view === "files" ? "on" : ""} onClick={() => onSwitch("files")}>Files</button>}
-      {onTheme && <span className="theme-pick">{THEMES.map((t) => (
-        <button key={t} className={"sw sw-" + t + (theme === t ? " on" : "")} title={t + " theme (t cycles)"} onClick={() => onTheme(t)} />
-      ))}</span>}
+      <button className={view === "files" ? "on" : ""} onClick={() => onSwitch("files")}>Files</button>
+      {onTheme && <button className="theme-cur" title="theme: click or t for the next one"
+        onClick={() => onTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length])}>{theme}</button>}
     </div>
   );
 }
@@ -91,6 +86,7 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
     m.addEventListener("change", f);
     return () => m.removeEventListener("change", f);
   }, []);
+  const [tabs, setTabs] = useState(() => { try { return JSON.parse(localStorage.getItem(TABS_KEY)) || []; } catch (e) { return []; } });
   const [pct, setPct] = useState(() => { try { return Math.min(75, Math.max(25, parseFloat(localStorage.getItem(SIDE_KEY)) || 42)); } catch (e) { return 42; } });
   const keyRef = useRef(null);
 
@@ -261,6 +257,33 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
     : cur[0] === "a" ? agents.find((a) => a.id === cur.slice(2))
     : byId[cur.slice(2)] ? urgent(subtree(cur.slice(2))) : null;
 
+  /* tabs: the agents opened in the panel, like browser tabs; ctrl+[ / ctrl+] step through them */
+  const tabList = tabs.map((id) => agents.find((a) => a.id === id)).filter(Boolean);
+  useEffect(() => {
+    if (!openAgent || tabs.includes(openAgent.id)) return;
+    setTabs((t) => [...t, openAgent.id].slice(-10));
+  }, [openAgent && openAgent.id]);
+  useEffect(() => { try { localStorage.setItem(TABS_KEY, JSON.stringify(tabs)); } catch (e) {} }, [tabs]);
+  const closeTab = (id) => {
+    const i = tabList.findIndex((a) => a.id === id), rest = tabList.filter((a) => a.id !== id);
+    setTabs(rest.map((a) => a.id));
+    if (openAgent && openAgent.id === id) setCur(rest.length ? "a:" + rest[Math.min(i, rest.length - 1)].id : null);
+  };
+  const tabRef = useRef(null);
+  tabRef.current = (e) => {
+    if (!e.ctrlKey || e.metaKey || e.altKey || (e.code !== "BracketLeft" && e.code !== "BracketRight") || !tabList.length) return;
+    e.preventDefault(); e.stopPropagation();
+    const i = tabList.findIndex((a) => openAgent && a.id === openAgent.id), d = e.code === "BracketRight" ? 1 : -1;
+    const n = tabList[i < 0 ? 0 : (i + d + tabList.length) % tabList.length];
+    setCur("a:" + n.id);
+    if (!phone) setShown(true);
+  };
+  useEffect(() => {
+    const h = (e) => tabRef.current(e);
+    window.addEventListener("keydown", h, true);
+    return () => window.removeEventListener("keydown", h, true);
+  }, []);
+
   const agentRow = (a) => {
     const key = "a:" + a.id;
     return (
@@ -346,6 +369,15 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
         <>
           {!phone && <div className="tp-grip" onMouseDown={startResize} onDoubleClick={() => setPct(42)} title="drag to resize, double-click to reset" />}
           <div className={"tp-side" + (phone ? " phone" : "")} style={phone ? null : { width: pct + "%" }}>
+            {!phone && tabList.length > 0 && <div className="tp-tabs" title="ctrl+[ / ctrl+] to switch">
+              {tabList.map((a) => (
+                <div key={a.id} className={"tp-tab" + (openAgent && openAgent.id === a.id ? " on" : "")}
+                  onClick={() => setCur("a:" + a.id)} onAuxClick={(e) => { if (e.button === 1) closeTab(a.id); }}>
+                  {busy(a) && <window.CliSpin />}<span className="tp-tab-t">{a.title}</span>
+                  <button className="tp-tab-x" title="close tab" onClick={(e) => { e.stopPropagation(); closeTab(a.id); }}>×</button>
+                </div>
+              ))}
+            </div>}
             {cur && cur[0] === "t" && byId[cur.slice(2)]
               ? <TopicPanel key={cur} topic={byId[cur.slice(2)]} list={subtree(cur.slice(2))} onPick={(id) => moveTo("a:" + id)} />
               : openAgent

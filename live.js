@@ -6,10 +6,6 @@
    exposes: window.LIVE (bool), window.liveSubscribe(cb(agents, data)), window.liveBoard(patch), window.liveTopics(topics, topicOf), window.liveSend(id, text) / window.liveStop(id) → error text or null
    ============================================================ */
 (function () {
-  /* ?as=<guest>: the owner reads a guest's board */
-  const AS = new URLSearchParams(location.search).get("as") || "";
-  const AS_Q = AS ? "?as=" + encodeURIComponent(AS) : "";
-  window.VIEW_AS = AS;
   if (!/^https?:/.test(location.protocol)) return;
 
   // inside Telegram: sign in with the Mini App's signed initData (sets the cookie)
@@ -29,7 +25,7 @@
   // synchronous on purpose: app.jsx reads SEED_AGENTS once, at first render
   try {
     const x = new XMLHttpRequest();
-    x.open("GET", "/api/agents" + AS_Q, false);
+    x.open("GET", "/api/agents", false);
     x.send();
     if (x.status === 401 || x.status === 403) {
       document.addEventListener("DOMContentLoaded", () => {
@@ -45,7 +41,6 @@
     window.SEED_AGENTS = data.agents;
     window.SEED_TOPICS = data.topics || [];
     window.SEED_TOPICOF = data.topicOf || {};
-    window.ME = data.me || { owner: true };
     window.LIVE = true;
     document.documentElement.classList.add("live");
     window.LIVE_HOOKS = !!data.hooks;
@@ -58,12 +53,11 @@
 
   let es;
   function connect() {
-    es = new EventSource("/api/stream" + AS_Q);
+    es = new EventSource("/api/stream");
     es.addEventListener("agents", (e) => {
       try {
         const data = JSON.parse(e.data);
         window.LIVE_HOOKS = !!data.hooks;
-        window.ME = data.me || window.ME;
         subs.forEach((cb) => cb(data.agents, data));
       } catch (err) {}
     });

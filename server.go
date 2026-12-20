@@ -401,16 +401,14 @@ func sseMsg(event string, v any) []byte {
 
 /* ---------------- HTTP ---------------- */
 
-// space is one board: the owner's, or a guest's over its container's ~/.claude.
+// space is the board: the store of sessions and the open pages it pushes to.
 type space struct {
-	st    *Store
-	hub   *Hub
-	guest *Guest
-	g     *Guests
+	st  *Store
+	hub *Hub
 }
 
-func newSpace(cfg Config, guest *Guest, g *Guests) *space {
-	sp := &space{st: newStore(cfg), hub: &Hub{clients: map[chan []byte]bool{}}, guest: guest, g: g}
+func newSpace(cfg Config) *space {
+	sp := &space{st: newStore(cfg), hub: &Hub{clients: map[chan []byte]bool{}}}
 	sp.st.Poll()
 	return sp
 }
@@ -443,30 +441,14 @@ func (sp *space) snapshot() map[string]any {
 	}
 	b.mu.Unlock()
 	agents := sp.st.Agents()
-	me := map[string]any{"owner": sp.guest == nil}
-	if sp.guest == nil && sp.g != nil {
-		me["guests"] = sp.g.Joined()
-	}
-	if sp.guest != nil {
-		for _, a := range agents {
-			if id, _ := a["id"].(string); sp.g.Busy(id) {
-				a["status"], a["phase"] = "working", "thinking"
-			}
-		}
-		spent, limit := sp.g.Budget(sp.guest)
-		key, shared := sp.g.keyFor(sp.guest)
-		me = map[string]any{"guest": sp.guest.Name, "pct": sp.guest.Pct, "spent": spent, "limit": limit, "keyed": sp.g.valid(key), "ownKey": !shared}
-	}
-	return map[string]any{"agents": agents, "hooks": sp.st.events.HasAny(), "topics": topics, "topicOf": topicOf, "me": me}
+	return map[string]any{"agents": agents, "hooks": sp.st.events.HasAny(), "topics": topics, "topicOf": topicOf}
 }
 
 func (sp *space) push() { sp.hub.send(sseMsg("agents", sp.snapshot())) }
 
 func (sp *space) routes(files http.Handler) *http.ServeMux {
 	mux := http.NewServeMux()
-	if sp.guest == nil {
-		mux.HandleFunc("/api/fs", fsHandler)
-	}
+	mux.HandleFunc("/api/fs", fsHandler)
 	mux.HandleFunc("/api/agents", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, sp.snapshot())
 	})
@@ -588,28 +570,6 @@ func (sp *space) routes(files http.Handler) *http.ServeMux {
 			http.Error(w, "bad request", 400)
 			return
 		}
-		if sp.guest != nil {
-			sid, err := sp.g.Ask(sp.guest, in.ID, in.Text, nil, func(sid, _ string, err error) {
-				if err != nil {
-					log.Printf("guests: @%s %s: %v", sp.guest.Name, sid, err)
-				}
-				sp.push()
-			})
-			switch {
-			case errors.Is(err, errOverCap):
-				http.Error(w, err.Error(), 429)
-			case errors.Is(err, errNoKey):
-				http.Error(w, err.Error(), 503)
-			case errors.Is(err, errBusy):
-				http.Error(w, err.Error(), 409)
-			case err != nil:
-				http.Error(w, err.Error(), 400)
-			default:
-				sp.push()
-				writeJSON(w, map[string]any{"ok": true, "id": sid})
-			}
-			return
-		}
 		cwd, transcript, ok := sp.st.sessionFiles(in.ID)
 		if !ok {
 			http.Error(w, "unknown session", 404)
@@ -652,10 +612,6 @@ func (sp *space) routes(files http.Handler) *http.ServeMux {
 			http.Error(w, "bad request", 400)
 			return
 		}
-		if sp.guest != nil {
-			http.Error(w, "not for guests", 403)
-			return
-		}
 		if _, _, ok := sp.st.sessionFiles(in.ID); !ok {
 			http.Error(w, "unknown session", 404)
 			return
@@ -677,17 +633,10 @@ func (sp *space) routes(files http.Handler) *http.ServeMux {
 }
 
 func serve(cfg Config, static fs.FS) error {
-	owner := newSpace(cfg, nil, nil)
-	var guests *Guests
-	if cfg.Token != "" {
-		guests = loadGuests(cfg, owner.st)
-		owner.g = guests
-		guests.ServeProxy()
-	}
+	owner := newSpace(cfg)
 	var tg *Telegram
 	if cfg.TgToken != "" {
 		tg = newTelegram(cfg.TgToken, cfg.PublicURL, cfg.DataDir)
-		tg.guests = guests
 		tg.deliver = func(id, text string) error {
 			cwd, transcript, ok := owner.st.sessionFiles(id)
 			if !ok {
@@ -720,21 +669,7 @@ func serve(cfg Config, static fs.FS) error {
 
 	var handler http.Handler = ownerMux
 	if cfg.Token != "" {
-		var mu sync.Mutex
-		muxes := map[string]http.Handler{}
-		guestMux := func(x *Guest) http.Handler {
-			mu.Lock()
-			defer mu.Unlock()
-			if m := muxes[x.Name]; m != nil {
-				return m
-			}
-			sp := guests.space(x)
-			sp.watch(nil)
-			m := sp.routes(files)
-			muxes[x.Name] = m
-			return m
-		}
-		handler = authorize(cfg.Token, guests, ownerMux, guestMux)
+		handler = authorize(cfg.Token, ownerMux)
 	}
 	if cfg.PublicURL != "" && cfg.Token != "" {
 		log.Printf("phone / browser: %s/?token=%s", strings.TrimRight(cfg.PublicURL, "/"), cfg.Token)
@@ -744,10 +679,9 @@ func serve(cfg Config, static fs.FS) error {
 }
 
 // authorize: open https://host/?token=XYZ once on a device, the cookie keeps it signed in.
-// The owner's token opens the owner's board, a guest's token that guest's own board.
-func authorize(token string, guests *Guests, owner http.Handler, guest func(*Guest) http.Handler) http.Handler {
+func authorize(token string, owner http.Handler) http.Handler {
 	isOwner := func(v string) bool { return subtle.ConstantTimeCompare([]byte(v), []byte(token)) == 1 }
-	known := func(v string) bool { return isOwner(v) || guests.ByToken(v) != nil }
+	known := isOwner
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if q := r.URL.Query().Get("token"); q != "" && known(q) {
 			http.SetCookie(w, &http.Cookie{Name: "sa_token", Value: q, Path: "/", HttpOnly: true, Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", SameSite: http.SameSiteLaxMode, MaxAge: 365 * 24 * 3600})
@@ -770,24 +704,7 @@ func authorize(token string, guests *Guests, owner http.Handler, guest func(*Gue
 			tok = strings.TrimPrefix(b, "Bearer ")
 		}
 		if isOwner(tok) {
-			if as := r.URL.Query().Get("as"); as != "" { // the owner looks at a guest's board, read-only
-				x := guests.ByName(as)
-				if x == nil || x.TgID == 0 {
-					http.Error(w, "no such guest", 404)
-					return
-				}
-				if r.Method != http.MethodGet {
-					http.Error(w, "a guest's board is read-only for you", 403)
-					return
-				}
-				guest(x).ServeHTTP(w, r)
-				return
-			}
 			owner.ServeHTTP(w, r)
-			return
-		}
-		if x := guests.ByToken(tok); x != nil {
-			guest(x).ServeHTTP(w, r)
 			return
 		}
 		http.Error(w, "suparagent: open this URL with ?token=…", http.StatusUnauthorized)

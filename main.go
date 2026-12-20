@@ -75,12 +75,8 @@ func main() {
 		_ = mime.AddExtensionType(".jsx", "text/javascript")
 		cfg := Config{Addr: *addr, ClaudeDir: *dir, DataDir: dataDir, Days: *days, Dev: *dev, Root: *root, Token: *token, PublicURL: *publicURL, TgToken: *tgToken}
 		log.Fatal(serve(cfg, static))
-	case "guest":
-		if err := guestCmd(dataDir, fsFlags.Args()); err != nil {
-			log.Fatal(err)
-		}
 	default:
-		fmt.Fprintf(os.Stderr, "unknown command %q (serve | install-hooks | hook | guest)\n", cmd)
+		fmt.Fprintf(os.Stderr, "unknown command %q (serve | install-hooks | hook)\n", cmd)
 		os.Exit(2)
 	}
 }

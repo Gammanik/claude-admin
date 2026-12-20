@@ -137,14 +137,14 @@ func TestTelegramInitData(t *testing.T) {
 	}
 	now := strconv.FormatInt(time.Now().Unix(), 10)
 	good := sign(url.Values{"auth_date": {now}, "user": {`{"id":42,"first_name":"Nick","username":"nick"}`}, "query_id": {"q"}})
-	if id, name, ok := tg.InitDataUser(good); !ok || id != 42 || name != "nick" {
+	if id, ok := tg.InitDataUser(good); !ok || id != 42 {
 		t.Fatal("valid initData rejected")
 	}
-	if _, _, ok := tg.InitDataUser(strings.Replace(good, "Nick", "Eve", 1)); ok {
+	if _, ok := tg.InitDataUser(strings.Replace(good, "Nick", "Eve", 1)); ok {
 		t.Fatal("tampered initData accepted")
 	}
 	old := sign(url.Values{"auth_date": {"1000"}, "user": {`{"id":42}`}})
-	if _, _, ok := tg.InitDataUser(old); ok {
+	if _, ok := tg.InitDataUser(old); ok {
 		t.Fatal("stale initData accepted")
 	}
 }
