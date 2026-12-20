@@ -334,7 +334,6 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
             onDragOver={(e) => { if (drag) { e.preventDefault(); setOver(""); } }}
             onDragLeave={() => { if (over === "") setOver(null); }}
             onDrop={(e) => { e.preventDefault(); dropOn(""); }}>
-            <div className="tp-head static"><span className="tp-name">Ungrouped</span>{count(ungrouped)}</div>
             <div className="tp-body flat">{ungrouped.map(agentRow)}</div>
           </div>
         </div>
