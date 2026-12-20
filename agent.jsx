@@ -721,9 +721,8 @@ function AgentDetail({ agentId, agent, onClose }) {
         React.createElement("div", { className: "pt-id" },
           React.createElement("div", { className: "pt-name" }, base.title || base.name),
           React.createElement("div", { className: "pt-sub" },
-            React.createElement("span", null, base.turns + " turns"),
-            React.createElement("span", { className: "sep" }, "·"),
-            React.createElement("span", null, "↑" + fmtTok(base.tokOut) + " ↓" + fmtTok(base.tokIn))
+            React.createElement(window.Turns, { n: base.turns }),
+            React.createElement(window.TokenFlow, { agent: base })
           ),
           base.prs && base.prs.length > 0 && React.createElement("div", { className: "pt-prs" },
             React.createElement(PRList, { prs: base.prs, big: true })

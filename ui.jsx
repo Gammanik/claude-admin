@@ -115,6 +115,14 @@ function Battery({ ctx }) {
   );
 }
 
+function Turns({ n }) {
+  return React.createElement("span", { className: "turns", title: n + " turns" },
+    React.createElement("svg", { width: 11, height: 11, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.4, strokeLinecap: "round", strokeLinejoin: "round" },
+      React.createElement("path", { d: "M20 12a8 8 0 1 1-2.4-5.7" }),
+      React.createElement("path", { d: "M20 4v4.5h-4.5" })),
+    n || 0);
+}
+
 /* live token flow — ↑ output / ↓ input (changes live while working) */
 function TokenFlow({ agent }) {
   return React.createElement("span", { className: "tok-flow", title: "↑ output · ↓ input (live)" },
@@ -628,33 +636,29 @@ function AgentCard({ agent, focused, dimmed, now, onFocus, onOpen, onStatusClick
         )
       ),
 
-      /* summary — one line, never grows */
-      React.createElement("div", { className: "card-summary" }, agent.summary || [agent.repo, agent.branch].filter(Boolean).join(" \u00b7 ")),
+      React.createElement(CardSummary, { agent }),
 
-      /* live stats (Go server): spend, active time, todo progress */
       agent.live && React.createElement(LiveStats, { agent }),
 
-      /* reveal on focus */
       open && React.createElement("div", { className: "reveal" },
-        React.createElement("div", { className: "stream-label" },
-          reason
-            ? React.createElement("span", { className: "live" }, statusMeta(agent).key === "thinking" ? "thinking" : "reasoning")
-            : React.createElement("span", null, agent.status === "review" ? "awaiting review" : "last message"),
-          agent.chat && agent.chat.length && agent.chat[agent.chat.length - 1].who === "user"
-            && React.createElement("span", { className: "await-reply" }, "awaiting reply")
-        ),
-        reason && agent.reasoning
-          ? React.createElement(ReasoningStream, { lines: agent.reasoning, agentId: agent.id, compact: true })
-          : React.createElement("div", { className: "stream-text compact stream-last" }, agent.lastMsg.text),
-
+        reason && agent.reasoning && React.createElement(ReasoningStream, { lines: agent.reasoning, agentId: agent.id, compact: true }),
         React.createElement("div", { className: "card-meta" },
           React.createElement(Battery, { ctx: agent.ctx }),
-          React.createElement("span", null, agent.turns + " turns"),
-          React.createElement("span", { className: "meta-hover" }, React.createElement(TokenFlow, { agent }))
+          !agent.live && React.createElement("span", null, React.createElement(Turns, { n: agent.turns })),
+          !agent.live && React.createElement("span", { className: "meta-hover" }, React.createElement(TokenFlow, { agent }))
         )
       )
     )
   );
+}
+
+function CardSummary({ agent }) {
+  const task = agent.summary || [agent.repo, agent.branch].filter(Boolean).join(" \u00b7 ");
+  const last = ((agent.lastMsg && agent.lastMsg.text) || "").trim();
+  if (!task && !last) return null;
+  return React.createElement("div", { className: "card-sum" },
+    task && React.createElement("div", { className: "card-sum-task" }, task),
+    last && last !== task && React.createElement("div", { className: "card-sum-last" }, last));
 }
 
 function fmtDur(sec) {
@@ -706,8 +710,8 @@ const PHASES = {
   tool:       { label: null,             icon: null,    tip: "running a tool" },
   thinking:   { label: "thinking",       icon: "dots",  tip: "reading the tool result" },
   permission: { label: "needs approval", icon: "hand",  tip: "waiting for you to approve a tool call" },
-  done:       { label: "your move",      icon: "check", tip: "turn finished, waiting for you" },
-  ended:      { label: "ended",          icon: "stop",  tip: "session closed" },
+  done:       { label: null,             icon: "check", tip: "turn finished, waiting for you" },
+  ended:      { label: null,             icon: "stop",  tip: "session closed" },
   stalled:    { label: "stalled",        icon: "alert", tip: "silent mid-turn for a while, or the last tool failed" },
 };
 
@@ -720,6 +724,7 @@ function Icon({ name }) {
 function PhaseLine({ agent }) {
   const p = PHASES[agent.phase];
   if (!p) return null;
+  if (!p.label && p.icon && !agent.phaseArg) return null;
   const isTool = agent.phase === "tool";
   const icon = isTool ? toolIcon(agent.phaseTool) : p.icon;
   const label = isTool ? toolLabel(agent.phaseTool) : p.label;
@@ -738,10 +743,9 @@ function LiveStats({ agent }) {
   return React.createElement(React.Fragment, null,
    React.createElement(PhaseLine, { agent }),
    React.createElement("div", { className: "card-live" },
-    React.createElement("span", { title: "estimated API cost of this session (prices.json to adjust)" }, "\u2248$" + (agent.cost || 0).toFixed(2)),
     React.createElement("span", { title: "active time: gaps under 2 min between transcript entries" }, fmtDur(agent.activeSec)),
-    React.createElement("span", { title: "tokens in / out (cache read " + window.fmtTok(agent.cacheRead || 0) + ")" },
-      window.fmtTok(agent.tokIn || 0) + " / " + window.fmtTok(agent.tokOut || 0)),
+    React.createElement(Turns, { n: agent.turns }),
+    React.createElement(TokenFlow, { agent: { tokIn: agent.tokIn || 0, tokOut: agent.tokOut || 0 } }),
     agent.todosTotal > 0 && React.createElement("span", { className: "todo", title: "todos from the agent's TodoWrite list" },
       React.createElement("i", { className: "todo-bar" }, React.createElement("b", { style: { width: pct + "%" } })),
       agent.todosDone + "/" + agent.todosTotal)
@@ -749,6 +753,8 @@ function LiveStats({ agent }) {
 }
 
 window.AgentCard = AgentCard;
+window.Turns = Turns;
+window.TokenFlow = TokenFlow;
 window.fmtDur = fmtDur;
 window.PhaseLine = PhaseLine;
 window.MD = MD;

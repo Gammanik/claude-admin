@@ -130,16 +130,16 @@
 .thread::-webkit-scrollbar { width: 0; height: 0; display: none; }
 
 /* ============ TERMINAL TRANSCRIPT ============ */
-/* user turn — your input: monospace (a typed command), bold, at the left margin */
+/* user turn — your input on a shaded band, like the Claude CLI */
 .tx-user {
-  margin: 0 0 var(--row); padding: 0;
-  background: none; color: var(--text-bright); font-weight: 600;
-  display: flex; gap: 13px; align-items: stretch;
+  margin: 0 0 var(--row); padding: 4px 10px;
+  background: var(--panel-3); border-radius: 5px; color: var(--text-bright); font-weight: 400;
+  display: flex; gap: 8px; align-items: stretch;
   font-family: var(--mono); font-size: 14px; line-height: var(--row); letter-spacing: -0.2px;
   white-space: pre-wrap; word-break: break-word;
 }
 .tx-user:first-child { margin-top: auto; }
-.tx-user .tx-caret { display: none; }
+.tx-user .tx-caret::before { content: ">"; color: var(--text-dim); }
 .tx-user .tx-user-text { min-width: 0; }
 
 /* sticky section header — shows the user message heading the visible region; updates on scroll */
@@ -148,7 +148,7 @@
   display: flex; gap: 13px; align-items: center;
   padding: 7px 0 8px;
   background: var(--bg); border-bottom: 1px solid var(--border);
-  font-family: var(--mono); font-size: 14px; font-weight: 600; line-height: var(--row);
+  font-family: var(--mono); font-size: 14px; font-weight: 400; line-height: var(--row);
   color: var(--text-bright); letter-spacing: -0.2px;
   box-shadow: 0 8px 12px -8px rgba(0,0,0,0.12);
   animation: stickyIn 140ms var(--ease);
