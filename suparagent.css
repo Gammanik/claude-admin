@@ -181,10 +181,10 @@
   .supa-bar { max-width: calc(100vw - 20px); }
 }
 
-/* ---- phones: safe areas, no iOS input zoom, sticky topbar, stronger column snap ---- */
+/* ---- phones: safe areas, no iOS input zoom, stronger column snap ---- */
 @media (max-width: 640px) {
   body { padding-bottom: env(safe-area-inset-bottom); }
-  .topbar { position: sticky; top: 0; z-index: 5; padding-top: calc(9px + env(safe-area-inset-top)); }
+  .app { padding-top: env(safe-area-inset-top); }
   input, textarea { font-size: 16px; }
   .board { scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
   .card { touch-action: manipulation; }

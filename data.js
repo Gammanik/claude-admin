@@ -16,8 +16,6 @@
     { id: "backlog",         name: "backlog",         color: "#64748b" },
     { id: "todo",            name: "todo",            color: "#0ea5e9" },
     { id: "current",         name: "current",         color: "#5fd97f" },
-    { id: "waiting_pr",      name: "waiting_pr",      color: "#f59e0b" },
-    { id: "waiting_last_pr", name: "waiting_last_pr", color: "#f97316" },
     { id: "dev_test",        name: "dev_test",        color: "#8b5cf6" },
     { id: "done",            name: "done",            color: "#64748b" },
   ];

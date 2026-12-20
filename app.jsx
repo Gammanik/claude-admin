@@ -47,7 +47,10 @@ const IS_PHONE = window.matchMedia("(max-width: 640px)").matches;
 
 function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem("aa.theme") || "dark");
-  const [columns, setColumns] = useState(() => window.SEED_COLUMNS.map((c) => ({ ...c })));
+  const [columns, setColumns] = useState(() => {
+    try { const s = JSON.parse(localStorage.getItem("aa.columns")); if (Array.isArray(s) && s.length) return s; } catch (e) {}
+    return window.SEED_COLUMNS.map((c) => ({ ...c }));
+  });
   const [agents, setAgents] = useState(() =>
     window.SEED_AGENTS.map((a) => ({
       ...a,
@@ -56,35 +59,24 @@ function App() {
       autoApprove: a.autoApprove !== undefined ? a.autoApprove : !NO_DELEGATE.has(a.id),
     }))
   );
-  const [filter, setFilter] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState(null);
-  const TEAM = ["Nikita", "Vitaliy", "Mohammed", "Lokesh"];
-  const [owners, setOwners] = useState(() => {
-    try { const s = JSON.parse(localStorage.getItem("aa.owners")); if (Array.isArray(s) && s.length) return new Set(s); } catch (e) {}
-    return new Set(["Nikita"]);
-  });
-  const [scopeOpen, setScopeOpen] = useState(false);
-  const scopeRef = useRef(null);
-  const [usageOpen, setUsageOpen] = useState(false);
-  const usageRef = useRef(null);
   const [focusedId, setFocusedId] = useState(null);
   const [delTarget, setDelTarget] = useState(null);
   const [now, setNow] = useState(Date.now());
-  const [hidden, setHidden] = useState(() => new Set());
+  const [hidden, setHidden] = useState(() => {
+    try { const s = JSON.parse(localStorage.getItem("aa.hiddenCols")); if (Array.isArray(s)) return new Set(s); } catch (e) {}
+    return new Set(["backlog"]);
+  });
   const [editingCol, setEditingCol] = useState(null);
   const [dragAgent, setDragAgent] = useState(null);
   const [dragCol, setDragCol] = useState(null);
   const [overCol, setOverCol] = useState(null);
-  const [decideOpen, setDecideOpen] = useState(false);
   const [openId, setOpenId] = useState(null);
   const [zoom, setZoom] = useState(() => { try { return parseFloat(localStorage.getItem("aa.zoom")) || 1; } catch (e) { return 1; } });
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
   useEffect(() => { try { localStorage.setItem("aa.zoom", String(zoom)); } catch (e) {} }, [zoom]);
-  const filterRef = useRef(null);
   const boardRef = useRef(null);
-  const decideRef = useRef(null);
   const openAgent = useCallback((id) => { captureRect(id); setOpenId(id); }, []);
 
   /* theme persist */
@@ -93,37 +85,8 @@ function App() {
     localStorage.setItem("aa.theme", theme);
   }, [theme]);
 
-  useEffect(() => { localStorage.setItem("aa.owners", JSON.stringify([...owners])); }, [owners]);
-
-  /* close the scope picker on outside-click / esc */
-  useEffect(() => {
-    if (!scopeOpen) return;
-    const onDown = (e) => { if (scopeRef.current && !scopeRef.current.contains(e.target)) setScopeOpen(false); };
-    const onEsc = (e) => { if (e.key === "Escape") { e.stopPropagation(); setScopeOpen(false); } };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onEsc, true);
-    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onEsc, true); };
-  }, [scopeOpen]);
-
-  /* close the usage popover on outside-click / esc */
-  useEffect(() => {
-    if (!usageOpen) return;
-    const onDown = (e) => { if (usageRef.current && !usageRef.current.contains(e.target)) setUsageOpen(false); };
-    const onEsc = (e) => { if (e.key === "Escape") { e.stopPropagation(); setUsageOpen(false); } };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onEsc, true);
-    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onEsc, true); };
-  }, [usageOpen]);
-
-  /* close the "to decide" picker on outside-click / esc */
-  useEffect(() => {
-    if (!decideOpen) return;
-    const onDown = (e) => { if (decideRef.current && !decideRef.current.contains(e.target)) setDecideOpen(false); };
-    const onEsc = (e) => { if (e.key === "Escape") { e.stopPropagation(); setDecideOpen(false); } };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onEsc, true);
-    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onEsc, true); };
-  }, [decideOpen]);
+  useEffect(() => { try { localStorage.setItem("aa.columns", JSON.stringify(columns)); } catch (e) {} }, [columns]);
+  useEffect(() => { try { localStorage.setItem("aa.hiddenCols", JSON.stringify([...hidden])); } catch (e) {} }, [hidden]);
 
   /* 1s clock */
   useEffect(() => {
@@ -173,18 +136,15 @@ function App() {
   }, []);
 
   /* ------- derived ------- */
-  const f = filter.trim().toLowerCase();
   const colAgents = useMemo(() => {
     const map = {};
     columns.forEach((c) => (map[c.id] = []));
     agents.forEach((a) => {
-      if (!map[a.col]) return;
-      if (!owners.has(a.owner || "Nikita")) return;
-      if (f && !((a.title || "") + " " + a.name + " " + a.repo + " " + a.branch + " " + a.summary + " " + (a.owner || "")).toLowerCase().includes(f)) return;
-      map[a.col].push(a);
+      const col = map[a.col] ? a.col : a.status === "done" && map.done ? "done" : map.current ? "current" : null;
+      if (col) map[col].push(a);
     });
     return map;
-  }, [agents, columns, f, owners]);
+  }, [agents, columns]);
 
   const counts = useMemo(() => {
     const c = { total: agents.length, working: 0, thinking: 0, review: 0, error: 0, done: 0, needs: 0 };
@@ -195,8 +155,6 @@ function App() {
     return c;
   }, [agents]);
 
-  const decideCount = agents.filter((a) => a.pending).length;
-  const totalTok = agents.reduce((s, a) => s + a.tokIn + a.tokOut, 0);
   const focusedAgent = focusedId ? agents.find((a) => a.id === focusedId) : null;
   /* ------- horizontal trackpad gestures move the board, not the columns ------- */
   useEffect(() => {
@@ -409,7 +367,7 @@ function App() {
       const tag = (e.target.tagName || "").toLowerCase();
       const typing = tag === "input" || tag === "textarea";
       if (typing) {
-        if (e.key === "Escape" && tag === "input") { e.target.blur(); setFilter(""); setSearchOpen(false); }
+        if (e.key === "Escape" && tag === "input") e.target.blur();
         return;
       }
       switch (e.key) {
@@ -424,7 +382,6 @@ function App() {
           if (statusFilter) setStatusFilter(null);
           else setFocusedId(null);
           break;
-        case "/": e.preventDefault(); setSearchOpen(true); setTimeout(() => filterRef.current && filterRef.current.focus(), 0); break;
         case "n": e.preventDefault(); startAgentIn(columns[0] ? columns[0].id : "backlog"); break;
         case "t": e.preventDefault(); setTheme((t) => t === "dark" ? "light" : t === "light" ? "beige" : "dark"); break;
         default: break;
@@ -437,116 +394,6 @@ function App() {
   /* ------- render ------- */
   return (
     <div className="app" onClick={() => { setFocusedId(null); }}>
-      {/* ============ TOP BAR ============ */}
-      <div className="topbar" onClick={(e) => e.stopPropagation()}>
-        <div className="topbar-row">
-          {(() => {
-            const allSel = TEAM.every((t) => owners.has(t));
-            const label = allSel ? "all" : (owners.size === 1 && owners.has("Nikita")) ? "Nikita"
-              : (owners.size === 1 ? [...owners][0] : owners.size + " people");
-            const toggle = (who) => setOwners((prev) => {
-              const n = new Set(prev);
-              n.has(who) ? n.delete(who) : n.add(who);
-              if (n.size === 0) return new Set(["Nikita"]);
-              return n;
-            });
-            const setAll = () => setOwners(() => allSel ? new Set(["Nikita"]) : new Set(TEAM));
-            return (
-              <div className="scope" ref={scopeRef}>
-                <button className="mini-toggle" title="filter by owner" onClick={() => setScopeOpen((o) => !o)}>
-                  {label} <span className="caret">▾</span>
-                </button>
-                {scopeOpen && (
-                  <div className="scope-menu">
-                    <button className={"scope-opt all" + (allSel ? " on" : "")} onClick={setAll}>
-                      <span className="cbox">{allSel ? "✓" : ""}</span> all
-                    </button>
-                    <div className="scope-div" />
-                    {TEAM.map((who) => (
-                      <button key={who} className={"scope-opt" + (owners.has(who) ? " on" : "")} onClick={() => toggle(who)}>
-                        <span className="cbox">{owners.has(who) ? "✓" : ""}</span>
-                        {who}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
-          {decideCount > 0 && (
-            <div className="decide-wrap" ref={decideRef}>
-              <button className={"decide-badge" + (decideOpen ? " on" : "")} title="agents waiting on your decision"
-                onClick={(e) => { e.stopPropagation(); setDecideOpen((o) => !o); }}>
-                {decideCount} to decide
-              </button>
-              {decideOpen && (
-                <div className="decide-pop" onClick={(e) => e.stopPropagation()}>
-                  <div className="decide-pop-head">pick an agent to decide on</div>
-                  {agents.filter((a) => a.pending).map((a) => (
-                    <button key={a.id} className="decide-row"
-                      onClick={() => { setDecideOpen(false); setFocusedId(a.id); openAgent(a.id); }}>
-                      <span className="dr-dot" />
-                      <span className="dr-main">
-                        <span className="dr-name">{a.title || a.name}</span>
-                        <span className="dr-q">{(a.pending && a.pending.question) || "needs your input"}</span>
-                      </span>
-                      <span className="dr-repo">{a.repo}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-          <div className="spacer" />
-          <div className={"search" + ((searchOpen || filter) ? " open" : "")}>
-            <button className="search-ico" title="search agents  /"
-              onClick={() => { setSearchOpen(true); setTimeout(() => filterRef.current && filterRef.current.focus(), 0); }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
-            </button>
-            <input ref={filterRef} value={filter} placeholder="name, repo, branch…"
-              onChange={(e) => setFilter(e.target.value)}
-              onBlur={() => { if (!filter) setSearchOpen(false); }} />
-            {filter && <button className="search-clear" title="clear" onClick={() => { setFilter(""); setSearchOpen(false); }}>✕</button>}
-          </div>
-          <div className="usage" ref={usageRef}>
-            {(() => {
-              const cap5h = 1100000, capWk = 18000000;
-              const used5h = totalTok, usedWk = 6400000 + totalTok;
-              const pct = (u, c) => Math.min(100, Math.round((u / c) * 100));
-              const p5 = pct(used5h, cap5h), pw = pct(usedWk, capWk);
-              return (
-                <>
-                  <button className={"usage-chip" + (usageOpen ? " on" : "")} title="usage limits"
-                    onClick={(e) => { e.stopPropagation(); setUsageOpen((o) => !o); }}>
-                    {p5}% <span className="u-sep">·</span> {pw}%
-                  </button>
-                  {usageOpen && (
-                    <div className="usage-pop" onClick={(e) => e.stopPropagation()}>
-                      <div className="up-row">
-                        <span className="up-lbl">5-hour</span>
-                        <span className="up-track"><span className={"up-fill" + (p5 > 80 ? " warn" : "")} style={{ width: p5 + "%" }} /></span>
-                        <span className="up-val">{p5}%</span>
-                      </div>
-                      <div className="up-sub">{fmtTok(used5h)} / {fmtTok(cap5h)}</div>
-                      <div className="up-row">
-                        <span className="up-lbl">Weekly</span>
-                        <span className="up-track"><span className={"up-fill" + (pw > 80 ? " warn" : "")} style={{ width: pw + "%" }} /></span>
-                        <span className="up-val">{pw}%</span>
-                      </div>
-                      <div className="up-sub">{fmtTok(usedWk)} / {fmtTok(capWk)}</div>
-                    </div>
-                  )}
-                </>
-              );
-            })()}
-          </div>
-          <button className="mini-toggle" title="theme — click to cycle: dark / light / beige"
-            onClick={() => setTheme((t) => t === "dark" ? "light" : t === "light" ? "beige" : "dark")}>{theme}</button>
-        </div>
-      </div>
-
       {/* ============ BOARD ============ */}
       <div className="board-wrap" ref={boardRef} onClick={(e) => e.stopPropagation()}>
         <div className="board" style={{ zoom: zoom }}>
