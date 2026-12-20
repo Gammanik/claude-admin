@@ -126,13 +126,15 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
     list.forEach((a) => (a.prs || []).forEach((p) => { if (!seen[p.id]) { seen[p.id] = 1; prs.push(p); by[p.id] = a.title; } }));
     return { w, total: list.length, prs, who: (p) => by[p.id] };
   };
+  /* a group: "w/total" by its name, its MRs on the right; an agent: its MRs and age on the right */
   const count = (list, solo) => {
     const r = tally(list), MR = window.MRList;
-    return <span className="tp-meta">
-      {!solo && (r.total ? <span className="tp-n"><span className={r.w ? "tp-w" : ""}>{r.w}</span>/{r.total}</span> : "empty")}
-      {r.prs.length > 0 && MR && <MR prs={r.prs} label={r.prs.length + " mr"} className="tp-mr" who={solo ? null : r.who} />}
-      {solo && <span title={"last activity " + window.fmtAgoLong(list[0].secAgo) + " ago"}>{window.fmtAgo(list[0].secAgo)}</span>}
-    </span>;
+    const mr = r.prs.length > 0 && MR && <MR prs={r.prs} label={r.prs.length + " mr"} className="tp-mr" who={solo ? null : r.who} />;
+    if (solo) return <span className="tp-meta tp-right">{mr}<span title={"last activity " + window.fmtAgoLong(list[0].secAgo) + " ago"}>{window.fmtAgo(list[0].secAgo)}</span></span>;
+    return <>
+      <span className="tp-meta">{r.total ? <span className="tp-n"><span className={r.w ? "tp-w" : ""}>{r.w}</span>/{r.total}</span> : "empty"}</span>
+      <span className="tp-meta tp-right">{mr}</span>
+    </>;
   };
 
   const upd = (id, patch) => commit(topics.map((t) => t.id === id ? { ...t, ...patch } : t), of);

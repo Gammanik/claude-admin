@@ -44,6 +44,8 @@ body.tp-resizing { user-select: none; cursor: col-resize; }
   border-radius: 5px; padding: 2px 6px; outline: none; min-width: 200px; }
 .tp-meta { font: 11px var(--mono); color: var(--text-faint); margin-left: auto; white-space: nowrap; }
 .tp-head .tp-meta { margin-left: 2px; }
+.tp-head .tp-meta.tp-right, .tp-meta.tp-right { margin-left: auto; }
+.tp-right + .tp-acts { margin-left: 0; }
 .tp-acts { display: none; gap: 2px; margin-left: auto; }
 .tp-head:hover .tp-acts { display: flex; }
 .tp-acts button { width: 24px; height: 24px; border: 0; border-radius: 5px; background: none; color: var(--text-dim); cursor: pointer; font-size: 14px; }
