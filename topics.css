@@ -21,6 +21,8 @@ body.tp-resizing { user-select: none; cursor: col-resize; }
 .tp-add { font: 500 12px var(--mono); padding: 5px 12px; border: 1px solid var(--border); border-radius: 7px;
   background: none; color: var(--text); cursor: pointer; }
 .tp-add:hover { border-color: var(--accent); color: var(--text-bright); }
+.tp-add.on { color: var(--text-dim); }
+.tp-empty { height: 100%; display: grid; place-items: center; font: 12px var(--mono); color: var(--text-faint); }
 
 .tp { margin: 0; }
 .tp-head { display: flex; align-items: center; gap: 9px; padding: 3px 8px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; }

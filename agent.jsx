@@ -69,19 +69,10 @@ const TOOLS = [
 ];
 
 /* ---- seamless terminal composer — no toolbar, blends into the transcript ---- */
-function activeMarks(v, pos) {
-  const b = v.slice(0, Math.max(0, pos));
-  return {
-    bold: ((b.match(/\*\*/g) || []).length) % 2 === 1,
-    code: ((b.match(/`/g) || []).length) % 2 === 1,
-    italic: ((b.match(/_/g) || []).length) % 2 === 1,
-  };
-}
 function Composer({ agentName, value, onChange, onSend, onEmptyEnter, pendingActive, onOptNav, onOptAccept, autoFocus, registerFocus, inline }) {
   const ref = useRef(null);
   const [tools, setTools] = useState(false);
   const [caret, setCaret] = useState(0);
-  const [preview, setPreview] = useState(false);
   const grow = (el) => { if (!el) return; el.style.height = "0px"; el.style.height = Math.min(220, el.scrollHeight) + "px"; };
   useEffect(() => { grow(ref.current); }, [value]);
   useEffect(() => { if (autoFocus && ref.current) ref.current.focus(); }, [autoFocus]);
@@ -150,7 +141,6 @@ function Composer({ agentName, value, onChange, onSend, onEmptyEnter, pendingAct
   };
 
   const has = !!value.trim();
-  const act = activeMarks(value, caret);
   const setC = (e) => setCaret(e.target.selectionStart);
   if (inline) {
     return React.createElement("div", { className: "reply-inline" },
@@ -171,27 +161,18 @@ function Composer({ agentName, value, onChange, onSend, onEmptyEnter, pendingAct
     React.createElement("div", { className: "composer-stack" },
       React.createElement("div", { className: "gpt-composer" },
         React.createElement("span", { className: "gc-prompt", "aria-hidden": "true" }),
-        preview
-          ? React.createElement("div", { className: "gc-input gc-preview md", dangerouslySetInnerHTML: { __html: value.trim() ? mdToHtml(value, "") : '<span class="ph">Nothing to preview yet.</span>' } })
-          : React.createElement("textarea", {
-              ref, className: "gc-input", value, rows: 1, spellCheck: false,
-              placeholder: "Message " + agentName + "…",
-              onChange: (e) => onChange(e.target.value), onKeyDown: onKey,
-              onSelect: setC, onClick: setC, onKeyUp: setC,
-            }),
+        React.createElement("textarea", {
+          ref, className: "gc-input", value, rows: 1, spellCheck: false,
+          placeholder: "Message " + agentName + "…",
+          onChange: (e) => onChange(e.target.value), onKeyDown: onKey,
+          onSelect: setC, onClick: setC, onKeyUp: setC,
+        }),
         React.createElement("button", { className: "gc-send" + (has ? " ready" : ""), title: "send", disabled: !has, onClick: send },
           React.createElement("svg", { width: 17, height: 17, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.4, strokeLinecap: "round", strokeLinejoin: "round" },
             React.createElement("path", { d: "M12 19V5" }),
             React.createElement("path", { d: "M6 11l6-6 6 6" })
           )
         )
-      ),
-      React.createElement("div", { className: "md-hint" },
-        React.createElement("button", { className: "fmt-btn" + (act.bold ? " on" : ""), title: "bold  ⌘B", onMouseDown: (e) => { e.preventDefault(); wrap("**", "**"); } }, React.createElement("strong", null, "B")),
-        React.createElement("button", { className: "fmt-btn" + (act.italic ? " on" : ""), title: "italic  ⌘I", onMouseDown: (e) => { e.preventDefault(); wrap("_", "_"); } }, React.createElement("em", null, "i")),
-        React.createElement("button", { className: "fmt-btn mono" + (act.code ? " on" : ""), title: "code  ⌘E", onMouseDown: (e) => { e.preventDefault(); wrap("`", "`"); } }, "code"),
-        React.createElement("span", { className: "md-bar-sep" }),
-        React.createElement("button", { className: "fmt-btn" + (preview ? " on" : ""), title: "rendered preview", onMouseDown: (e) => { e.preventDefault(); setPreview((p) => !p); } }, preview ? "edit" : "preview")
       )
     )
   );

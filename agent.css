@@ -248,25 +248,7 @@
 .md-bar:hover .md-btn { opacity: 0.8; }
 .md-btn:hover { opacity: 1; color: var(--text-bright); background: var(--panel-3); border-color: var(--border-2); }
 .md-btn.on { opacity: 1; color: var(--accent); background: var(--accent-soft); border-color: var(--accent-dim); }
-.md-bar-sep { width: 1px; height: 15px; background: var(--border-2); margin: 0 2px; flex: none; }
 .md-preview { min-width: 0; letter-spacing: -0.1px; }
-.gc-preview { align-self: center; min-height: 24px; max-height: 200px; overflow-y: auto; padding: 4px 4px; font-size: 13.5px; line-height: 1.55; }
-.gc-preview .ph { color: var(--text-faint); font-style: italic; }
-.md-hint { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-faint); padding: 0 8px; opacity: 0.55; transition: opacity var(--dur); white-space: nowrap; }
-.composer-stack:focus-within .md-hint { opacity: 1; }
-.fmt-btn {
-  font-family: var(--mono); font-size: 11.5px; color: var(--text-dim); line-height: 1;
-  background: none; border: 1px solid transparent; border-radius: 5px; padding: 3px 7px; cursor: pointer;
-  transition: all var(--dur);
-}
-.fmt-btn:hover { color: var(--text-bright); background: var(--panel-3); }
-.fmt-btn.on { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-dim); }
-.fmt-btn.mono { font-size: 11px; }
-.fmt-btn strong { font-weight: 700; }
-.fmt-btn em { font-style: italic; }
-.md-bar-sep { width: 1px; height: 14px; background: var(--border-2); margin: 0 3px; flex: none; }
-.md-hint .k { color: var(--text-dim); }
-.md-hint .sep { color: var(--text-faint); }
 .gpt-composer {
   flex: none; display: flex; align-items: flex-start; gap: 9px;
   margin: 0; padding: 11px 4px 13px;
@@ -337,7 +319,6 @@
   .gpt-composer { padding: 6px 6px 6px 8px; }
   .gc-input { font-size: 16px; }            /* 16px avoids iOS zoom-on-focus */
   .reply-inline .gc-input { font-size: 16px; }
-  .fmt-btn { padding: 5px 9px; font-size: 12.5px; }   /* bigger touch targets */
   .decide-dock { padding: 10px 11px; }
   .pending-opt { padding: 11px 12px; }       /* easier to tap */
   .term-opt { padding: 9px 8px; }            /* terminal rows: bigger touch targets */

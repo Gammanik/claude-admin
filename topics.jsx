@@ -1,6 +1,6 @@
 /* Topics view: nested, Notion-like groups of agents. Arrow keys walk the tree like the vault graph
-   (up/down: rows, left/right: fold or step out/in), the agent under the cursor opens in a docked panel
-   on the right (history + composer). Drag agents/topics to regroup, tick several to group them.
+   (up/down: rows, left/right: fold or step out/in). A docked panel on the right (history + composer)
+   follows the cursor on every node: an agent shows itself, a topic its most urgent agent; p shows/hides it. Drag agents/topics to regroup, tick several to group them.
    State lives in board.json (topics + topicOf). */
 (function () {
 const { useState, useEffect, useMemo, useRef } = React;
@@ -8,6 +8,7 @@ const RANK = { needs: 0, error: 1, working: 2, thinking: 3, review: 4, done: 5 }
 const LABEL = { needs: "needs you", error: "error", working: "working", thinking: "thinking", review: "in review", done: "done" };
 const uid = () => "t" + Math.random().toString(36).slice(2, 9);
 const SIDE_KEY = "aa.sidePct";
+const SHOW_KEY = "aa.sideShown";
 
 function ViewSwitch({ view, onSwitch }) {
   return (
@@ -27,7 +28,7 @@ function TopicsView({ agents, now, view, onSwitch }) {
   const [editing, setEditing] = useState(null);
   const [name, setName] = useState("");
   const [cur, setCur] = useState(null);          // "t:<id>" | "a:<id>"
-  const [closed, setClosed] = useState(false);   // panel dismissed with Esc until the cursor moves
+  const [shown, setShown] = useState(() => { try { return localStorage.getItem(SHOW_KEY) !== "0"; } catch (e) { return true; } });
   const [pct, setPct] = useState(() => { try { return Math.min(75, Math.max(25, parseFloat(localStorage.getItem(SIDE_KEY)) || 42)); } catch (e) { return 42; } });
   const keyRef = useRef(null);
 
@@ -98,7 +99,7 @@ function TopicsView({ agents, now, view, onSwitch }) {
     setSel(new Set()); setName("");
   };
   const toggleSel = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const moveTo = (key) => { setCur(key); setClosed(false); };
+  const moveTo = (key) => setCur(key);
 
   /* keyboard: same feel as the vault graph */
   keyRef.current = (e) => {
@@ -123,7 +124,7 @@ function TopicsView({ agents, now, view, onSwitch }) {
       if (r.kind === "t") upd(r.id, { collapsed: !r.collapsed });
       else { const ta = document.querySelector(".tp-side textarea"); if (ta) ta.focus(); }
       return;
-    } else if (e.key === "Escape") { if (cur && cur[0] === "a") { setClosed(true); e.preventDefault(); } return; }
+    } else if (e.key === "p") { e.preventDefault(); setShown((v) => !v); return; }
     else return;
     e.preventDefault();
     if (next) {
@@ -147,9 +148,13 @@ function TopicsView({ agents, now, view, onSwitch }) {
     window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
   };
   useEffect(() => { try { localStorage.setItem(SIDE_KEY, String(Math.round(pct * 10) / 10)); } catch (e) {} }, [pct]);
+  useEffect(() => { try { localStorage.setItem(SHOW_KEY, shown ? "1" : "0"); } catch (e) {} }, [shown]);
 
-  const openId = cur && cur[0] === "a" && !closed ? cur.slice(2) : null;
-  const openAgent = openId && agents.find((a) => a.id === openId);
+  /* the panel follows the cursor on every node: an agent shows itself, a topic its most urgent agent */
+  const urgent = (list) => list.slice().sort((a, b) => (RANK[window.statusMeta(a).key] ?? 9) - (RANK[window.statusMeta(b).key] ?? 9) || byRecent(a, b))[0];
+  const openAgent = !cur ? null
+    : cur[0] === "a" ? agents.find((a) => a.id === cur.slice(2))
+    : byId[cur.slice(2)] ? urgent(subtree(cur.slice(2))) : null;
 
   const agentRow = (a) => {
     const m = window.statusMeta(a), key = "a:" + a.id;
@@ -214,6 +219,7 @@ function TopicsView({ agents, now, view, onSwitch }) {
             <h1>Topics</h1>
             <span className="foot-spacer" />
             <button className="tp-add" onClick={() => addTopic("")}>+ topic</button>
+            <button className={"tp-add" + (shown ? " on" : "")} title="show / hide the agent panel (p)" onClick={() => setShown((v) => !v)}>{shown ? "hide panel" : "show panel"}</button>
             <ViewSwitch view={view} onSwitch={onSwitch} inline />
           </div>
           {kids("").map(topicBlock)}
@@ -235,11 +241,13 @@ function TopicsView({ agents, now, view, onSwitch }) {
           </div>
         )}
       </div>
-      {openAgent && Detail && (
+      {shown && Detail && (
         <>
           <div className="tp-grip" onMouseDown={startResize} onDoubleClick={() => setPct(42)} title="drag to resize, double-click to reset" />
           <div className="tp-side" style={{ width: pct + "%" }}>
-            {React.createElement(Detail, { key: openAgent.id, agentId: openAgent.id, agent: openAgent, docked: true, onClose: () => setClosed(true) })}
+            {openAgent
+              ? React.createElement(Detail, { key: openAgent.id, agentId: openAgent.id, agent: openAgent, docked: true, onClose: () => setShown(false) })
+              : <div className="tp-empty">{cur ? "no agents here" : "pick a topic or an agent"}</div>}
           </div>
         </>
       )}
