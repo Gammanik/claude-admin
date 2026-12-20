@@ -84,7 +84,7 @@ body.cmp-moving, body.cmp-moving * { user-select: none; cursor: grabbing; }
   .cmp-move { display: none; }
 }
 
-/* stuck to the bottom: the Claude Code CLI input — rules above and below, "›", the agent's name on the top rule */
+/* stuck to the bottom: the Claude Code CLI input — rules above and below and "›" */
 .cmp.floating.stuck {
   left: 0; right: 0; bottom: 0; width: auto; padding: 9px 16px 16px 36px; z-index: 80;
   background: var(--bg); border: none; border-top: 1px solid var(--border-2);
@@ -93,10 +93,6 @@ body.cmp-moving, body.cmp-moving * { user-select: none; cursor: grabbing; }
 .cmp.stuck .cmp-move { left: 12px; opacity: 0; }
 .cmp.stuck:hover .cmp-move { opacity: 0.6; }
 .cmp-prompt { flex: none; align-self: flex-start; font: 600 13.5px/1.55 var(--mono); padding: 2px 0; margin-left: -16px; width: 16px; color: var(--text-bright); }
-.cmp-label {
-  position: absolute; right: 16px; top: 0; transform: translateY(-50%); padding: 0 8px; background: var(--bg);
-  font: 11.5px var(--mono); color: var(--text-faint); white-space: nowrap; max-width: 50%; overflow: hidden; text-overflow: ellipsis;
-}
 .cmp-snap {
   position: fixed; left: 0; right: 0; bottom: 0; height: 52px; z-index: 79; pointer-events: none;
   border-top: 1px dashed var(--accent); background: var(--accent-soft);

@@ -5,7 +5,7 @@
    movable: the dots carry it anywhere on screen; once floating, the right edge
    sets the width and each corner width and height at once; double click on the dots puts it back.
    Dropped at the bottom of the screen it sticks there like the Claude Code CLI input: a rule above,
-   a "›" prompt, the agent's name on the rule; no handles, it grows upward with its lines
+   a "›" prompt; no handles, it grows upward with its lines
    and the pages above move with it (only in this mode);
    dragging the dots up lets it float again.
    No labels inside the box; a click anywhere in it puts the caret in the text.
@@ -17,7 +17,7 @@ const { useState, useEffect, useRef } = React;
 
 const MIN = 22, MINW = 260, AUTO_MAX = 220; // px
 
-function Composer({ movable, floatDefault, label, value, onChange, onSend, onEmptyEnter, pendingActive, onOptNav, onOptAccept, autoFocus, registerFocus, inline, place }) {
+function Composer({ movable, floatDefault, value, onChange, onSend, onEmptyEnter, pendingActive, onOptNav, onOptAccept, autoFocus, registerFocus, inline, place }) {
   const ref = useRef(null);
   const key = "aa.composerH." + (place || "agent");
   const [h, setH] = useState(() => +localStorage.getItem(key) || 0);
@@ -212,7 +212,6 @@ function Composer({ movable, floatDefault, label, value, onChange, onSend, onEmp
         <div className="cmp-c bl" onPointerDown={corner(false, true)} />
         <div className="cmp-c br" onPointerDown={corner(false, false)} />
       </>}
-      {stuck && label && <span className="cmp-label">{label}</span>}
       <div className="cmp-row">{stuck && <span className="cmp-prompt">›</span>}{input}{caretEl}{sendBtn}</div>
     </div>
     {snapping && <div className="cmp-snap" />}
@@ -233,7 +232,7 @@ function FloatComposer({ place, targets }) {
   const def = () => { const w = Math.min(560, Math.max(320, innerWidth * 0.36)); return { x: innerWidth - w - 24, b: 20, w }; };
   return (
     <div className="cmp-float" onKeyDown={(e) => e.stopPropagation()}>
-      <Composer place={place} movable floatDefault={def} label={cur.title || cur.name}
+      <Composer place={place} movable floatDefault={def}
         value={drafts[cur.id] || ""} onChange={(v) => setDrafts((d) => ({ ...d, [cur.id]: v }))} onSend={send} />
     </div>
   );

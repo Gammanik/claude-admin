@@ -102,13 +102,15 @@ func sendToSession(sessionID, cwd, transcript, text string) error {
 	if fi, err := os.Stat(transcript); err == nil {
 		from = fi.Size()
 	}
-	if err := deliver(sessionID, cwd, text); err != nil {
-		return err
+	for try := 0; try < 2; try++ { // a busy session now and then drops the pasted text: one more go
+		if err := deliver(sessionID, cwd, text); err != nil {
+			return err
+		}
+		if waitInTranscript(transcript, from, text, 12*time.Second) {
+			return nil
+		}
 	}
-	if !waitInTranscript(transcript, from, text, 12*time.Second) {
-		return errNotDelivered
-	}
-	return nil
+	return errNotDelivered
 }
 
 func waitInTranscript(path string, from int64, text string, wait time.Duration) bool {
