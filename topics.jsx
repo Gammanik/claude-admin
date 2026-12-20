@@ -317,11 +317,14 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
     );
   };
 
+  const listRef = useRef(null);
+  const [tzoom, resetTzoom] = window.usePinchZoom(listRef, "aa.topicsZoom");
   const Detail = window.AgentDetail;
   return (
     <div className="topics-wrap">
-      <div className="topics" onClick={() => setSel(new Set())}>
-        <div className="topics-in" onClick={(e) => e.stopPropagation()}>
+      <div className="topics" ref={listRef} onClick={() => setSel(new Set())}>
+        <window.ZoomBadge zoom={tzoom} onReset={resetTzoom} />
+        <div className="topics-in" data-zoom style={{ zoom: tzoom }} onClick={(e) => e.stopPropagation()}>
           <div className="tp-top">
             <h1>Topics</h1>
             <ViewSwitch view={view} onSwitch={onSwitch} theme={theme} onTheme={onTheme} />

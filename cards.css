@@ -689,3 +689,8 @@ button.pr-grp-n { font-family: inherit; }
 .mr-state.pr-open { color: #3fb950; } .mr-state.pr-merged { color: #a371f7; } .mr-state.pr-draft, .mr-state.pr-closed { color: var(--text-dim); }
 .mr-state.pr-ready { color: var(--accent); } .mr-state.pr-changes { color: var(--waiting); }
 .pr-num.pr-closed, .pr-chip.pr-closed, .pr-state.pr-closed, .pr-sum-state.pr-closed, .gh-ref.pr-closed { color: var(--text-dim); }
+
+/* pinch scale indicator: only while a view isn't at 100%; a click resets it */
+.zoom-badge { position: fixed; left: 14px; bottom: 14px; z-index: 60; font: 500 11px var(--mono); padding: 4px 10px;
+  color: var(--text-dim); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-pill); cursor: pointer; }
+.zoom-badge:hover { color: var(--text-bright); border-color: var(--accent); }

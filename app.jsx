@@ -75,11 +75,8 @@ function App() {
   const [dragCol, setDragCol] = useState(null);
   const [overCol, setOverCol] = useState(null);
   const [openId, setOpenId] = useState(null);
-  const [zoom, setZoom] = useState(() => { try { return parseFloat(localStorage.getItem("aa.zoom")) || 1; } catch (e) { return 1; } });
-  const zoomRef = useRef(zoom);
-  zoomRef.current = zoom;
-  useEffect(() => { try { localStorage.setItem("aa.zoom", String(zoom)); } catch (e) {} }, [zoom]);
   const boardRef = useRef(null);
+  const [zoom, resetZoom] = window.usePinchZoom(boardRef, "aa.zoom");
   const openAgent = useCallback((id) => { captureRect(id); setOpenId(id); }, []);
 
   /* theme persist */
@@ -164,26 +161,7 @@ function App() {
     const wrap = boardRef.current;
     if (!wrap) return;
     const onWheel = (e) => {
-      // trackpad pinch (or ctrl+wheel) → zoom the board, anchored at the cursor
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
-        const board = wrap.querySelector(".board");
-        if (!board) return;
-        const rect = wrap.getBoundingClientRect();
-        const px = e.clientX - rect.left, py = e.clientY - rect.top; // cursor within the viewport
-        const z = zoomRef.current;
-        const nz = Math.min(1.8, Math.max(0.6, +(z - e.deltaY * 0.012).toFixed(3)));
-        if (nz === z) return;
-        // content point currently under the cursor (unzoomed layout px)
-        const cx = (wrap.scrollLeft + px) / z, cy = (wrap.scrollTop + py) / z;
-        // apply zoom + reposition synchronously so fast consecutive events chain correctly
-        zoomRef.current = nz;
-        board.style.zoom = String(nz);
-        wrap.scrollLeft = cx * nz - px;
-        wrap.scrollTop = cy * nz - py;
-        setZoom(nz); // keep React state in sync (persist + re-render)
-        return;
-      }
+      if (e.ctrlKey || e.metaKey) return; // pinch: usePinchZoom
       // horizontal-dominant gesture → scroll the board sideways (normal free scroll)
       if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
         wrap.scrollLeft += e.deltaX;
@@ -401,7 +379,8 @@ function App() {
       {/* ============ BOARD ============ */}
       {view === "board" ? (
       <div className="board-wrap" ref={boardRef} onClick={(e) => e.stopPropagation()}>
-        <div className="board" style={{ zoom: zoom }}>
+        <window.ZoomBadge zoom={zoom} onReset={resetZoom} />
+        <div className="board" data-zoom style={{ zoom: zoom }}>
           {columns.map((col, i) => {
             const list = colAgents[col.id] || [];
             // phones: one column per screen, so skip empty ones instead of opening on a blank "backlog"

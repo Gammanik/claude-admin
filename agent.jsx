@@ -363,6 +363,7 @@ function AgentDetail({ agentId, agent, onClose, docked }) {
   const [recap, setRecap] = useState(null);   // {word, secs} — shown once a thinking spell ends
   const [now, setNow] = useState(Date.now());
   const logRef = useRef(null);
+  const [tzoom, resetTzoom] = window.usePinchZoom(logRef, "aa.chatZoom");
   const pageRef = useRef(null);
   const runRef = useRef(0);
   const arrowHoldRef = useRef(0);
@@ -744,7 +745,8 @@ function AgentDetail({ agentId, agent, onClose, docked }) {
           React.createElement("span", { className: "tx-caret", "aria-hidden": "true" }),
           React.createElement("div", { className: "tx-user-text" }, stickyUser)
         ),
-        React.createElement("div", { className: "thread", ref: logRef, onScroll: onThreadScroll },
+        React.createElement(window.ZoomBadge, { zoom: tzoom, onReset: resetTzoom }),
+        React.createElement("div", { className: "thread", ref: logRef, onScroll: onThreadScroll, style: { zoom: tzoom } },
           base.fresh && msgs.length === 0 && !acting && !tail && React.createElement("div", { className: "thread-empty" },
             React.createElement(Sparkle, { size: 30, live: false }),
             React.createElement("div", { className: "te-title" }, "New agent"),

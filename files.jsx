@@ -38,6 +38,8 @@ function Preview({ file, home, onClose }) {
   const name = file.path.split("/").pop();
   const isMD = /\.(md|markdown)$/i.test(name);
   const [asText, setAsText] = useState(!isMD);
+  const boxRef = useRef(null);
+  const [zoom, resetZoom] = window.usePinchZoom(boxRef, "aa.fsZoom");
   const MD = window.MD;
   let body;
   if (file.kind === "image") body = <img className="fv-img" src={raw} alt={name} />;
@@ -59,7 +61,8 @@ function Preview({ file, home, onClose }) {
         <a className="fv-btn" href={fsUrl(file.path, "&raw=1&dl=1")}>download</a>
       </div>
       {file.truncated && <div className="fv-note">first 2 MB shown — download for the rest</div>}
-      <div className="fv-pbody">{body}</div>
+      <div className="fv-pbody" ref={boxRef}><div data-zoom style={{ zoom }}>{body}</div></div>
+      <window.ZoomBadge zoom={zoom} onReset={resetZoom} />
     </div>
   );
 }

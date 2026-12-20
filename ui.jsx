@@ -205,6 +205,56 @@ function ClaudeStatus({ agent, now, big, noIcon, iconOnly }) {
   );
 }
 
+/* ---------------- trackpad pinch: scale a view, not the whole page ----------------
+   Chrome/Firefox send a pinch as ctrl+wheel, Safari as gesture* events. The scale goes on the
+   box's [data-zoom] child (or the box itself), the point under the fingers stays put, frames are
+   batched per animation frame and React hears the final value once the fingers stop. */
+const ZMIN = 0.5, ZMAX = 2;
+function usePinchZoom(boxRef, key) {
+  const [zoom, setZoom] = useState(() => { try { return parseFloat(localStorage.getItem(key)) || 1; } catch (e) { return 1; } });
+  const zr = useRef(zoom);
+  useEffect(() => {
+    const box = boxRef.current; if (!box) return;
+    let acc = 0, at = [0, 0], raf = 0, save = 0, g0 = 1;
+    const target = () => box.querySelector("[data-zoom]") || box;
+    const apply = (nz, x, y) => {
+      nz = Math.min(ZMAX, Math.max(ZMIN, Math.round(nz * 1000) / 1000));
+      if (nz === zr.current) return;
+      const r = box.getBoundingClientRect(), px = x - r.left, py = y - r.top;
+      const fx = (box.scrollLeft + px) / Math.max(1, box.scrollWidth), fy = (box.scrollTop + py) / Math.max(1, box.scrollHeight);
+      zr.current = nz; target().style.zoom = String(nz);
+      box.scrollLeft = fx * box.scrollWidth - px; box.scrollTop = fy * box.scrollHeight - py;
+      clearTimeout(save); save = setTimeout(() => setZoom(zr.current), 180);
+    };
+    const onWheel = (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault(); e.stopPropagation();
+      acc += Math.max(-40, Math.min(40, e.deltaY)); at = [e.clientX, e.clientY];
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; const d = acc; acc = 0; apply(zr.current * Math.exp(-d * 0.011), at[0], at[1]); });
+    };
+    const onStart = (e) => { e.preventDefault(); e.stopPropagation(); g0 = zr.current; };
+    const onChange = (e) => { e.preventDefault(); e.stopPropagation(); apply(g0 * e.scale, e.clientX, e.clientY); };
+    box.addEventListener("wheel", onWheel, { passive: false });
+    box.addEventListener("gesturestart", onStart); box.addEventListener("gesturechange", onChange);
+    return () => {
+      box.removeEventListener("wheel", onWheel);
+      box.removeEventListener("gesturestart", onStart); box.removeEventListener("gesturechange", onChange);
+      cancelAnimationFrame(raf); clearTimeout(save);
+    };
+  }, [boxRef.current]);
+  useEffect(() => { try { localStorage.setItem(key, String(zoom)); } catch (e) {} }, [zoom]);
+  const reset = () => { zr.current = 1; const b = boxRef.current; if (b) (b.querySelector("[data-zoom]") || b).style.zoom = "1"; setZoom(1); };
+  return [zoom, reset];
+}
+/* shows the scale while it isn't 100%; a click puts it back */
+function ZoomBadge({ zoom, onReset }) {
+  if (Math.abs(zoom - 1) < 0.005) return null;
+  return React.createElement("button", { className: "zoom-badge", title: "back to 100%", onClick: (e) => { e.stopPropagation(); onReset(); } }, Math.round(zoom * 100) + "%");
+}
+/* a pinch outside any zoomable view must not zoom the page itself */
+document.addEventListener("wheel", (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+document.addEventListener("gesturestart", (e) => e.preventDefault());
+
 /* ---------------- PRs / MRs: chip + hover preview ---------------- */
 const PR_STATUS = {
   merged:  { label: "merged",  cls: "pr-merged" },   // purple
@@ -804,6 +854,8 @@ window.ClaudeStatus = ClaudeStatus;
 window.Sparkle = Sparkle;
 window.PRList = PRList;
 window.MRList = MRList;
+window.usePinchZoom = usePinchZoom;
+window.ZoomBadge = ZoomBadge;
 window.PRSummary = PRSummary;
 window.PR_STATUS = PR_STATUS;
 window.Avatar = Avatar;
