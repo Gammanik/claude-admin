@@ -106,7 +106,10 @@ body.tp-resizing { user-select: none; cursor: col-resize; }
 .tp-ico { flex: none; color: var(--text-faint); align-self: center; transition: transform var(--dur); }
 .tp-ico.open { transform: rotate(90deg); }
 .tp-head:hover .tp-ico { color: var(--text-dim); }
-.tp-name.busy, .tp-head.folded .tp-name.busy, .tp-title.busy, .tp-agent:hover .tp-title.busy, .tp-agent.cur .tp-title.busy, .tp-ico.busy, .tp-w { color: var(--claude); }
+.tp-w { color: var(--claude); }
+.tp-title .cli-spin { margin-left: -2px; margin-right: 4px; }
+/* the floating message box sits over the right panel: its pages keep room at the bottom */
+.tp-side .tpp-scroll, .tp-side .thread { padding-bottom: var(--cmp-float-h, 12px); scroll-padding-bottom: var(--cmp-float-h, 12px); }
 .tp-w { font-weight: 600; }
 .tp-meta { display: inline-flex; align-items: baseline; gap: 10px; }
 .tp-mr { font: 11px var(--mono); color: var(--text-faint); background: none; padding: 1px 6px; border-radius: 5px; }

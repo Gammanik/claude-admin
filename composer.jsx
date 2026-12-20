@@ -142,7 +142,6 @@ function Composer({ movable, value, onChange, onSend, onEmptyEnter, pendingActiv
       {pos && <div className="cmp-w" onPointerDown={(e) => startMove(e, true)} title="drag for width" />}
       {targets && targets.length > 1 && (
         <label className="cmp-to">
-          <span>to</span>
           <select value={target || ""} onChange={(e) => onTarget(e.target.value)}>
             {targets.map((a) => <option key={a.id} value={a.id}>{a.title || a.name}</option>)}
           </select>
@@ -162,6 +161,16 @@ function FloatComposer({ place, targets, target, onTarget }) {
   const [note, setNote] = useState("");
   const cur = targets.find((a) => a.id === target) || targets[0];
   useEffect(() => { setNote(""); }, [cur && cur.id]);
+  /* pages under the window keep this much room at their bottom (--cmp-float-h) */
+  const winRef = useRef(null);
+  useEffect(() => {
+    const el = winRef.current, root = document.documentElement;
+    if (!el) { root.style.removeProperty("--cmp-float-h"); return; }
+    const put = () => root.style.setProperty("--cmp-float-h", Math.round(innerHeight - el.getBoundingClientRect().top + 12) + "px");
+    put();
+    const ro = new ResizeObserver(put); ro.observe(el);
+    return () => { ro.disconnect(); root.style.removeProperty("--cmp-float-h"); };
+  }, [!!cur, box]);
 
   const keep = (b) => {
     const w = Math.min(innerWidth - 16, Math.max(260, b.w));
@@ -192,10 +201,9 @@ function FloatComposer({ place, targets, target, onTarget }) {
     window.liveSend(cur.id, t).then((err) => setNote(err ? "not sent: " + err : "sent"));
   };
   return (
-    <div className="cmp-float" style={{ left: box.x, bottom: box.b, width: box.w }} onKeyDown={(e) => e.stopPropagation()}>
+    <div ref={winRef} className="cmp-float" style={{ left: box.x, bottom: box.b, width: box.w }} onKeyDown={(e) => e.stopPropagation()}>
       <div className="cmp-bar" onPointerDown={(e) => drag(e, (b, dx, dy) => ({ ...b, x: b.x + dx, b: b.b - dy }))} onDoubleClick={reset} title="drag to move · double click: back to the corner">
         <span className="cmp-dots" />
-        <span className="cmp-lbl">to</span>
         {targets.length > 1
           ? <select value={cur.id} onChange={(e) => onTarget(e.target.value)}>
               {targets.map((a) => <option key={a.id} value={a.id}>{a.title || a.name}</option>)}

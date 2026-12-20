@@ -266,7 +266,7 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
       <div key={a.id} data-row={key} className={"tp-agent" + (sel.has(a.id) ? " sel" : "") + (cur === key ? " cur" : "")} draggable
         onDragStart={() => setDrag({ kind: "agent", id: a.id })} onDragEnd={() => { setDrag(null); setOver(null); }}
         onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) toggleSel(a.id); else { moveTo(key); if (phone) setPeek(true); } }} {...hold(key)}>
-        <span className={"tp-title" + (busy(a) ? " busy" : "")}>{a.title}</span>
+        <span className="tp-title">{busy(a) && <window.CliSpin />}{a.title}</span>
         {count([a], true)}
       </div>
     );
@@ -274,7 +274,7 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
 
   const topicBlock = (t) => {
     const list = subtree(t.id), key = "t:" + t.id;
-    const children = kids(t.id), mine = own(t.id), on = list.some(busy);
+    const children = kids(t.id), mine = own(t.id);
     return (
       <div key={t.id} className="tp">
         <div data-row={key} className={"tp-head" + (over === t.id ? " over" : "") + (t.collapsed ? " folded" : "") + (cur === key ? " cur" : "")} draggable
@@ -284,13 +284,13 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
           onDragOver={(e) => { if (drag && !(drag.kind === "topic" && (drag.id === t.id || isUnder(t.id, drag.id)))) { e.preventDefault(); e.stopPropagation(); setOver(t.id); } }}
           onDragLeave={() => { if (over === t.id) setOver(null); }}
           onDrop={(e) => { e.preventDefault(); e.stopPropagation(); dropOn(t.id); }}>
-          <svg className={"tp-ico" + (on ? " busy" : "") + (t.collapsed ? "" : " open")} width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 1.5 7 5l-3.5 3.5" /></svg>
+          <svg className={"tp-ico" + (t.collapsed ? "" : " open")} width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 1.5 7 5l-3.5 3.5" /></svg>
           {editing === t.id ? (
             <input className="tp-edit" autoFocus defaultValue={t.title} onClick={(e) => e.stopPropagation()}
               onBlur={(e) => { upd(t.id, { title: e.target.value.trim() || t.title }); setEditing(null); }}
               onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); if (e.key === "Escape") setEditing(null); e.stopPropagation(); }} />
           ) : (
-            <span className={"tp-name" + (on ? " busy" : "")} onDoubleClick={(e) => { e.stopPropagation(); setEditing(t.id); }}>{t.title}</span>
+            <span className="tp-name" onDoubleClick={(e) => { e.stopPropagation(); setEditing(t.id); }}>{t.title}</span>
           )}
           {count(list)}
           <span className="tp-acts" onClick={(e) => e.stopPropagation()}>

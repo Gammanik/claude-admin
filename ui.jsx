@@ -165,6 +165,14 @@ function Sparkle({ size, live }) {
   }, lines);
 }
 
+/* the Claude Code CLI spinner: these glyphs forward and back, in Claude orange */
+const SPIN = ["·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "✢"];
+function CliSpin() {
+  const [i, setI] = useState(() => Math.floor(Date.now() / 120) % SPIN.length);
+  useEffect(() => { const t = setInterval(() => setI((n) => (n + 1) % SPIN.length), 120); return () => clearInterval(t); }, []);
+  return React.createElement("span", { className: "cli-spin", "aria-hidden": "true" }, SPIN[i]);
+}
+
 /* Claude-style status line — animated sparkle + a self-written status word. */
 const GERUNDS = [
   "Incubating", "Percolating", "Conjuring", "Noodling", "Marinating", "Simmering",
@@ -854,6 +862,7 @@ window.MD = MD;
 window.DeleteModal = DeleteModal;
 window.ClaudeStatus = ClaudeStatus;
 window.Sparkle = Sparkle;
+window.CliSpin = CliSpin;
 window.PRList = PRList;
 window.MRList = MRList;
 window.usePinchZoom = usePinchZoom;
