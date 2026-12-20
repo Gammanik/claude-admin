@@ -103,16 +103,21 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
   const subtree = (tid) => { const out = own(tid).slice(); kids(tid).forEach((k) => out.push(...subtree(k.id))); return out; };
   const isUnder = (tid, anc) => { let p = byId[tid] && byId[tid].parent; while (p) { if (p === anc) return true; p = byId[p] && byId[p].parent; } return false; };
 
+  /* freshest first at every level: a topic counts as fresh as its freshest agent, and inside a topic
+     its sub-topics and agents are one list by that */
+  const ageOf = (t) => subtree(t.id).reduce((m, a) => Math.min(m, a.secAgo), Infinity);
+  const fresh = (x, y) => (x.age - y.age) || 0;
+  const roots = () => kids("").map((t) => ({ t, age: ageOf(t) })).sort(fresh).map((x) => x.t);
+  const items = (tid) => [...kids(tid).map((t) => ({ t, age: ageOf(t) })), ...own(tid).map((a) => ({ a, age: a.secAgo }))].sort(fresh);
+
   /* visible rows in render order: the cursor walks this list */
   const rows = [];
-  const walk = (pid, parentKey) => {
-    kids(pid).forEach((t) => {
-      const k = "t:" + t.id;
-      rows.push({ key: k, kind: "t", id: t.id, parent: parentKey, collapsed: !!t.collapsed });
-      if (!t.collapsed) { walk(t.id, k); own(t.id).forEach((a) => rows.push({ key: "a:" + a.id, kind: "a", id: a.id, parent: k })); }
-    });
+  const walk = (t, parentKey) => {
+    const k = "t:" + t.id;
+    rows.push({ key: k, kind: "t", id: t.id, parent: parentKey, collapsed: !!t.collapsed });
+    if (!t.collapsed) items(t.id).forEach((x) => x.t ? walk(x.t, k) : rows.push({ key: "a:" + x.a.id, kind: "a", id: x.a.id, parent: k }));
   };
-  walk("", null);
+  roots().forEach((t) => walk(t, null));
   ungrouped.forEach((a) => rows.push({ key: "a:" + a.id, kind: "a", id: a.id, parent: null }));
 
   const busy = (a) => window.statusMeta(a).key === "working";
@@ -298,7 +303,6 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
 
   const topicBlock = (t) => {
     const list = subtree(t.id), key = "t:" + t.id;
-    const children = kids(t.id), mine = own(t.id);
     return (
       <div key={t.id} className="tp">
         <div data-row={key} className={"tp-head" + (over === t.id ? " over" : "") + (t.collapsed ? " folded" : "") + (cur === key ? " cur" : "")} draggable
@@ -325,8 +329,7 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
           <div className="tp-body"
             onDragOver={(e) => { if (drag && drag.kind === "agent") { e.preventDefault(); e.stopPropagation(); setOver(t.id); } }}
             onDrop={(e) => { e.preventDefault(); e.stopPropagation(); dropOn(t.id); }}>
-            {children.map(topicBlock)}
-            {mine.map(agentRow)}
+            {items(t.id).map((x) => x.t ? topicBlock(x.t) : agentRow(x.a))}
           </div>
         )}
       </div>
@@ -347,7 +350,7 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
             <button className="tp-add toggle" title="show / hide the agent panel (p)" onClick={() => setShown((v) => !v)}>{shown ? "hide panel" : "show panel"}</button>
             {ungrouped.some((a) => a.repo) && <button className="tp-add" title="put ungrouped agents into topics named after their repo" onClick={groupByRepo}>group by repo</button>}
           </div>
-          {kids("").map(topicBlock)}
+          {roots().map(topicBlock)}
           <div className={"tp ungrouped" + (over === "" ? " over" : "")}
             onDragOver={(e) => { if (drag) { e.preventDefault(); setOver(""); } }}
             onDragLeave={() => { if (over === "") setOver(null); }}
