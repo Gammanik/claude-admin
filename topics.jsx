@@ -1,6 +1,7 @@
 /* Topics view: nested, Notion-like groups of agents. Arrow keys walk the tree like the vault graph
    (up/down: rows, left/right: fold or step out/in). A docked panel on the right (history + composer)
-   follows the cursor on every node: an agent shows itself, a topic its most urgent agent; p shows/hides it. Drag agents/topics to regroup, ⌘/shift-click several to group them.
+   follows the cursor on every node: an agent shows itself, a topic its most urgent agent; p shows/hides it.
+   Enter (long press on touch) makes a new sub-topic: inside a topic, or around the agent under the cursor. Drag agents/topics to regroup, ⌘/shift-click several to group them.
    State lives in board.json (topics + topicOf). */
 (function () {
 const { useState, useEffect, useMemo, useRef } = React;
@@ -67,7 +68,7 @@ function TopicsView({ agents, now, view, onSwitch }) {
   const addTopic = (parent) => {
     const t = { id: uid(), title: "New topic", parent: parent || "" };
     commit([...topics, t].map((x) => x.id === parent ? { ...x, collapsed: false } : x), of);
-    setEditing(t.id);
+    setEditing(t.id); setCur("t:" + t.id);
   };
   const removeTopic = (t) => {
     const hasStuff = kids(t.id).length || own(t.id).length;
@@ -112,6 +113,23 @@ function TopicsView({ agents, now, view, onSwitch }) {
   const toggleSel = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const moveTo = (key) => setCur(key);
 
+  /* Enter or a long press: a topic gets a new sub-topic, an agent moves into a new topic next to it */
+  const newSub = (key) => {
+    const id = key.slice(2);
+    if (key[0] === "t") { addTopic(id); return; }
+    const parent = byId[of[id]] ? of[id] : "";
+    const t = { id: uid(), title: "New topic", parent };
+    commit([...topics, t], { ...of, [id]: t.id });
+    setEditing(t.id); setCur("t:" + t.id);
+  };
+  const press = useRef(null);
+  const hold = (key) => ({
+    onTouchStart: () => { press.current = setTimeout(() => { press.current = "fired"; moveTo(key); newSub(key); if (navigator.vibrate) navigator.vibrate(15); }, 500); },
+    onTouchMove: () => { if (press.current !== "fired") clearTimeout(press.current); press.current = null; },
+    onTouchEnd: (e) => { if (press.current === "fired") e.preventDefault(); else clearTimeout(press.current); press.current = null; },
+    onContextMenu: (e) => e.preventDefault(),
+  });
+
   /* keyboard: same feel as the vault graph */
   keyRef.current = (e) => {
     const t = e.target, tag = (t.tagName || "").toLowerCase();
@@ -131,10 +149,7 @@ function TopicsView({ agents, now, view, onSwitch }) {
       if (r.collapsed) { upd(r.id, { collapsed: false }); e.preventDefault(); return; }
       const n = rows[i + 1]; if (n && n.parent === r.key) next = n;
     } else if (e.key === "Enter" && r) {
-      e.preventDefault();
-      if (r.kind === "t") upd(r.id, { collapsed: !r.collapsed });
-      else { const ta = document.querySelector(".tp-side textarea"); if (ta) ta.focus(); }
-      return;
+      e.preventDefault(); newSub(r.key); return;
     } else if (e.key === "p") { e.preventDefault(); setShown((v) => !v); return; }
     else return;
     e.preventDefault();
@@ -172,7 +187,7 @@ function TopicsView({ agents, now, view, onSwitch }) {
     return (
       <div key={a.id} data-row={key} className={"tp-agent" + (sel.has(a.id) ? " sel" : "") + (cur === key ? " cur" : "")} draggable
         onDragStart={() => setDrag({ kind: "agent", id: a.id })} onDragEnd={() => { setDrag(null); setOver(null); }}
-        onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) toggleSel(a.id); else moveTo(key); }}>
+        onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) toggleSel(a.id); else moveTo(key); }} {...hold(key)}>
         <span className="tp-title">{a.title}</span>
         <span className="tp-sub">{a.repo}{a.branch ? " · " + a.branch : ""}</span>
         <span className="tp-meta"><span className={"tp-st st-" + m.key}>{m.label}</span> · {window.fmtAgo(a.secAgo)}{a.cost > 0 ? " · $" + a.cost.toFixed(2) : ""}</span>
@@ -187,7 +202,7 @@ function TopicsView({ agents, now, view, onSwitch }) {
     return (
       <div key={t.id} className="tp">
         <div data-row={key} className={"tp-head" + (over === t.id ? " over" : "") + (t.collapsed ? " folded" : "") + (cur === key ? " cur" : "")} draggable
-          onClick={() => { moveTo(key); if (editing !== t.id) upd(t.id, { collapsed: !t.collapsed }); }}
+          onClick={() => { moveTo(key); if (editing !== t.id) upd(t.id, { collapsed: !t.collapsed }); }} {...hold(key)}
           onDragStart={(e) => { setDrag({ kind: "topic", id: t.id }); e.stopPropagation(); }}
           onDragEnd={() => { setDrag(null); setOver(null); }}
           onDragOver={(e) => { if (drag && !(drag.kind === "topic" && (drag.id === t.id || isUnder(t.id, drag.id)))) { e.preventDefault(); e.stopPropagation(); setOver(t.id); } }}
