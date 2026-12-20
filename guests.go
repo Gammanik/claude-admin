@@ -185,6 +185,27 @@ func (g *Guests) find(name string) *Guest {
 	return nil
 }
 
+func (g *Guests) ByName(name string) *Guest {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.fresh()
+	return g.find(strings.ToLower(strings.TrimPrefix(name, "@")))
+}
+
+// Joined lists the guests that came in, with the folder their agents work in.
+func (g *Guests) Joined() []map[string]string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.fresh()
+	out := []map[string]string{}
+	for _, x := range g.List {
+		if x.TgID != 0 {
+			out = append(out, map[string]string{"name": x.Name, "work": filepath.Join(g.dir(x), "home", "work")})
+		}
+	}
+	return out
+}
+
 func (g *Guests) ByTg(id int64) *Guest {
 	g.mu.Lock()
 	defer g.mu.Unlock()

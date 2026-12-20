@@ -444,6 +444,9 @@ func (sp *space) snapshot() map[string]any {
 	b.mu.Unlock()
 	agents := sp.st.Agents()
 	me := map[string]any{"owner": sp.guest == nil}
+	if sp.guest == nil && sp.g != nil {
+		me["guests"] = sp.g.Joined()
+	}
 	if sp.guest != nil {
 		for _, a := range agents {
 			if id, _ := a["id"].(string); sp.g.Busy(id) {
@@ -638,6 +641,7 @@ func serve(cfg Config, static fs.FS) error {
 	var guests *Guests
 	if cfg.Token != "" {
 		guests = loadGuests(cfg, owner.st)
+		owner.g = guests
 		guests.ServeProxy()
 	}
 	var tg *Telegram
@@ -714,6 +718,19 @@ func authorize(token string, guests *Guests, owner http.Handler, guest func(*Gue
 			tok = strings.TrimPrefix(b, "Bearer ")
 		}
 		if isOwner(tok) {
+			if as := r.URL.Query().Get("as"); as != "" { // the owner looks at a guest's board, read-only
+				x := guests.ByName(as)
+				if x == nil || x.TgID == 0 {
+					http.Error(w, "no such guest", 404)
+					return
+				}
+				if r.Method != http.MethodGet {
+					http.Error(w, "a guest's board is read-only for you", 403)
+					return
+				}
+				guest(x).ServeHTTP(w, r)
+				return
+			}
 			owner.ServeHTTP(w, r)
 			return
 		}

@@ -117,3 +117,4 @@ body.tp-resizing { user-select: none; cursor: col-resize; }
 .tp-mr:hover, .tp-mr.pinned { background: var(--border); color: var(--text-bright); }
 .view-switch .spend { font: 500 11px var(--mono); color: var(--text-dim); padding: 4px 10px; white-space: nowrap; }
 .tp-side.phone { position: fixed; inset: 0; z-index: 70; background: var(--bg); }
+.view-switch button.guest-on { background: color-mix(in srgb, var(--waiting) 22%, transparent); }

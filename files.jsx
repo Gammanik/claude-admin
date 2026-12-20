@@ -104,6 +104,7 @@ function FilesView({ agents, view, onSwitch, theme, onTheme }) {
   const places = useMemo(() => {
     const seen = new Set();
     const out = [{ label: "~", path: "~" }, { label: "/", path: "/" }];
+    ((window.ME || {}).guests || []).forEach((x) => out.push({ label: "@" + x.name, path: x.work, title: "@" + x.name + "'s work folder" }));
     (agents || []).forEach((a) => {
       if (!a.cwd || seen.has(a.cwd)) return;
       seen.add(a.cwd);

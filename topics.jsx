@@ -14,9 +14,12 @@ const SHOW_KEY = "aa.sideShown";
 const THEMES = ["dark", "light", "beige"];
 
 function ViewSwitch({ view, onSwitch, theme, onTheme }) {
-  const me = window.ME || {};
+  const me = window.ME || {}, as = window.VIEW_AS;
   return (
     <div className="view-switch" onClick={(e) => e.stopPropagation()}>
+      {as
+        ? <button className="on guest-on" title="back to your board" onClick={() => { location.href = "/"; }}>@{as} ×</button>
+        : (me.guests || []).map((x) => <button key={x.name} title={"@" + x.name + "'s board, read-only"} onClick={() => { location.href = "/?as=" + encodeURIComponent(x.name); }}>@{x.name}</button>)}
       <button className={view === "board" ? "on" : ""} onClick={() => onSwitch("board")}>Board</button>
       <button className={view === "topics" ? "on" : ""} onClick={() => onSwitch("topics")}>Topics</button>
       {me.guest

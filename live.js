@@ -6,6 +6,10 @@
    exposes: window.LIVE (bool), window.liveSubscribe(cb(agents, data)), window.liveBoard(patch), window.liveTopics(topics, topicOf), window.liveSend(id, text) → error text or null
    ============================================================ */
 (function () {
+  /* ?as=<guest>: the owner reads a guest's board */
+  const AS = new URLSearchParams(location.search).get("as") || "";
+  const AS_Q = AS ? "?as=" + encodeURIComponent(AS) : "";
+  window.VIEW_AS = AS;
   if (!/^https?:/.test(location.protocol)) return;
 
   // inside Telegram: sign in with the Mini App's signed initData (sets the cookie)
@@ -25,7 +29,7 @@
   // synchronous on purpose: app.jsx reads SEED_AGENTS once, at first render
   try {
     const x = new XMLHttpRequest();
-    x.open("GET", "/api/agents", false);
+    x.open("GET", "/api/agents" + AS_Q, false);
     x.send();
     if (x.status === 401 || x.status === 403) {
       document.addEventListener("DOMContentLoaded", () => {
@@ -54,7 +58,7 @@
 
   let es;
   function connect() {
-    es = new EventSource("/api/stream");
+    es = new EventSource("/api/stream" + AS_Q);
     es.addEventListener("agents", (e) => {
       try {
         const data = JSON.parse(e.data);
