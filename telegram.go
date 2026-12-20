@@ -104,9 +104,9 @@ func (t *Telegram) Start() {
 
 // announceKey tells every guest once the owner has connected the API key.
 func (t *Telegram) announceKey() {
-	had := t.guests.apiKey() != ""
+	had := t.guests.keyOK()
 	for range time.Tick(20 * time.Second) {
-		has := t.guests.apiKey() != ""
+		has := t.guests.keyOK()
 		if has && !had {
 			for _, x := range t.guests.Joined() {
 				if g := t.guests.ByName(x["name"]); g != nil && g.TgID != 0 {

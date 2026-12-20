@@ -48,18 +48,23 @@ type Guest struct {
 }
 
 type Guests struct {
-	mu     sync.Mutex
-	path   string
-	cfg    Config
-	owner  *Store
-	List   []*Guest `json:"guests"`
-	Slots  int      `json:"slots"` // registrations open to anyone who writes to the bot
-	mod    time.Time
-	spaces map[string]*space
-	busy   map[string]bool
-	docker sync.Mutex
-	ready  bool
-	week   struct {
+	mu      sync.Mutex
+	path    string
+	cfg     Config
+	owner   *Store
+	List    []*Guest `json:"guests"`
+	Slots   int      `json:"slots"` // registrations open to anyone who writes to the bot
+	mod     time.Time
+	spaces  map[string]*space
+	busy    map[string]bool
+	docker  sync.Mutex
+	ready   bool
+	checked struct {
+		key string
+		ok  bool
+		at  time.Time
+	}
+	week struct {
 		at   time.Time
 		cost float64
 	}
@@ -278,6 +283,32 @@ func (g *Guests) apiKey() string {
 	return strings.TrimSpace(string(raw))
 }
 
+// keyOK: the key file holds a key the API accepts (a free models call, cached until the file changes).
+func (g *Guests) keyOK() bool {
+	k := g.apiKey()
+	if k == "" {
+		return false
+	}
+	g.mu.Lock()
+	if k == g.checked.key && (g.checked.ok || time.Since(g.checked.at) < time.Minute) {
+		defer g.mu.Unlock()
+		return g.checked.ok
+	}
+	g.mu.Unlock()
+	ok := false
+	req, _ := http.NewRequest("GET", "https://api.anthropic.com/v1/models", nil)
+	req.Header.Set("x-api-key", k)
+	req.Header.Set("anthropic-version", "2023-06-01")
+	if resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req); err == nil {
+		ok = resp.StatusCode == 200
+		resp.Body.Close()
+	}
+	g.mu.Lock()
+	g.checked.key, g.checked.ok, g.checked.at = k, ok, time.Now()
+	g.mu.Unlock()
+	return ok
+}
+
 /* ---------------- running agents ---------------- */
 
 func docker(args ...string) (string, error) {
@@ -349,7 +380,7 @@ func (g *Guests) Ask(x *Guest, sid, text string, progress func(Step), done func(
 	if spent, limit := g.Budget(x); spent >= limit {
 		return "", fmt.Errorf("%w: $%.2f of $%.2f", errOverCap, spent, limit)
 	}
-	if g.apiKey() == "" {
+	if !g.keyOK() {
 		return "", errNoKey
 	}
 	known := false
@@ -483,7 +514,7 @@ func (g *Guests) ServeProxy() {
 			fail(w, 429, "rate_limit_error", fmt.Sprintf("guest weekly limit reached: $%.2f of $%.2f", spent, limit))
 			return
 		}
-		if g.apiKey() == "" {
+		if !g.keyOK() {
 			fail(w, 503, "api_error", errNoKey.Error())
 			return
 		}
