@@ -97,6 +97,26 @@ func (t *Telegram) Start() {
 		log.Printf("telegram: @%s bound to user %d", me.Username, t.owner())
 	}
 	go t.poll()
+	if t.guests != nil {
+		go t.announceKey()
+	}
+}
+
+// announceKey tells every guest once the owner has connected the API key.
+func (t *Telegram) announceKey() {
+	had := t.guests.apiKey() != ""
+	for range time.Tick(20 * time.Second) {
+		has := t.guests.apiKey() != ""
+		if has && !had {
+			for _, x := range t.guests.Joined() {
+				if g := t.guests.ByName(x["name"]); g != nil && g.TgID != 0 {
+					t.sendTo(g.TgID, "Агенты подключены ✓ Можно писать задачу.\n\n"+guestHelp, true)
+				}
+			}
+			log.Printf("guests: API key connected, guests told")
+		}
+		had = has
+	}
 }
 
 func (t *Telegram) owner() int64 {
