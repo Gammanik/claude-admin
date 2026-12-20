@@ -37,9 +37,10 @@ body.tp-resizing { user-select: none; cursor: col-resize; }
 .tp-head:hover { background: var(--card-hover); }
 .tp-head.over, .tp.over > .tp-head { border-color: var(--accent); background: var(--blue-soft); }
 .tp-head.static:hover { background: none; }
-.tp-name { font: 600 15px/1.35 var(--sans); letter-spacing: -0.15px; color: var(--text-bright); }
-.tp-body .tp-name { font-size: 14px; }
-.tp-head.folded .tp-name { color: var(--text-dim); }
+/* a group reads as a section heading: small spaced capitals, muted; folded = fainter */
+.tp-name { font: 600 11px/1.35 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-dim); }
+.tp-head:hover .tp-name { color: var(--text-bright); }
+.tp-head.folded .tp-name { color: var(--text-faint); }
 .tp-edit { font: 600 15px var(--sans); background: var(--card); color: var(--text-bright); border: 1px solid var(--accent);
   border-radius: 5px; padding: 2px 6px; outline: none; min-width: 200px; }
 .tp-meta { font: 11px var(--mono); color: var(--text-faint); margin-left: auto; white-space: nowrap; }
@@ -49,7 +50,7 @@ body.tp-resizing { user-select: none; cursor: col-resize; }
 .tp-acts button { width: 24px; height: 24px; border: 0; border-radius: 5px; background: none; color: var(--text-dim); cursor: pointer; font-size: 14px; }
 .tp-acts button:hover { background: var(--border); color: var(--text-bright); } .tp-acts .x:hover { color: var(--err); }
 
-.tp-body { margin: 2px 0 6px 12px; padding-left: 12px; border-left: 1px solid var(--border); }
+.tp-body { margin: 0 0 10px 10px; }
 .tp-body.flat { margin-left: 0; padding-left: 0; border-left: 0; }
 .tp-body:empty { min-height: 6px; }
 
@@ -103,9 +104,6 @@ body.tp-resizing { user-select: none; cursor: col-resize; }
 /* working = Claude orange: the count, the agent's title, the folder holding it */
 .topics-wrap { --claude: #d77757; }
 [data-theme="light"] .topics-wrap { --claude: #c15f3c; }
-.tp-ico { flex: none; color: var(--text-faint); align-self: center; transition: transform var(--dur); }
-.tp-ico.open { transform: rotate(90deg); }
-.tp-head:hover .tp-ico { color: var(--text-dim); }
 .tp-w { color: var(--claude); }
 .tp-title .cli-spin { margin-left: -2px; margin-right: 4px; }
 /* the floating message box sits over the right panel: its pages keep room at the bottom */
