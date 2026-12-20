@@ -9,6 +9,7 @@ const statusMeta = window.statusMeta;
 const fmtTok = window.fmtTok;
 const AgentDetail = window.AgentDetail;
 const Suparagent = window.Suparagent;
+const TopicsView = window.TopicsView;
 
 // sensitive agents don't delegate to the guard by default — security / lending / KYC
 const NO_DELEGATE = new Set(["credit-decision-core", "otp-resend-throttle", "edd-risk-v2"]);
@@ -46,6 +47,8 @@ function EyeIcon({ off }) {
 const IS_PHONE = window.matchMedia("(max-width: 640px)").matches;
 
 function App() {
+  const [view, setView] = React.useState(() => location.hash === "#topics" ? "topics" : "board");
+  const switchView = (v) => { setView(v); history.replaceState(null, "", v === "topics" ? "#topics" : location.pathname + location.search); };
   const [theme, setTheme] = useState(() => localStorage.getItem("aa.theme") || "dark");
   const [columns, setColumns] = useState(() => {
     try { const s = JSON.parse(localStorage.getItem("aa.columns")); if (Array.isArray(s) && s.length) return s; } catch (e) {}
@@ -394,7 +397,12 @@ function App() {
   /* ------- render ------- */
   return (
     <div className="app" onClick={() => { setFocusedId(null); }}>
+      <div className="view-switch" onClick={(e) => e.stopPropagation()}>
+        <button className={view === "board" ? "on" : ""} onClick={() => switchView("board")}>Board</button>
+        <button className={view === "topics" ? "on" : ""} onClick={() => switchView("topics")}>Topics</button>
+      </div>
       {/* ============ BOARD ============ */}
+      {view === "board" ? (
       <div className="board-wrap" ref={boardRef} onClick={(e) => e.stopPropagation()}>
         <div className="board" style={{ zoom: zoom }}>
           {columns.map((col, i) => {
@@ -483,6 +491,7 @@ function App() {
           <button className="add-col" onClick={addCol}>+ add column</button>
         </div>
       </div>
+      ) : TopicsView ? React.createElement(TopicsView, { agents, now, onOpen: (id) => { setFocusedId(id); openAgent(id); } }) : null}
 
       {statusFilter && (
         <button className="filter-clear" onClick={() => setStatusFilter(null)}>

@@ -3,7 +3,7 @@
    served by the Go binary (`suparagent`). Opened as a plain file or
    without the API, the mock data from data.js stays in place.
 
-   exposes: window.LIVE (bool), window.liveSubscribe(cb), window.liveBoard(patch), window.liveSend(id, text) → error text or null
+   exposes: window.LIVE (bool), window.liveSubscribe(cb(agents, data)), window.liveBoard(patch), window.liveTopics(topics, topicOf), window.liveSend(id, text) → error text or null
    ============================================================ */
 (function () {
   if (!/^https?:/.test(location.protocol)) return;
@@ -39,6 +39,8 @@
     const data = JSON.parse(x.responseText);
     if (!data || !Array.isArray(data.agents)) return;
     window.SEED_AGENTS = data.agents;
+    window.SEED_TOPICS = data.topics || [];
+    window.SEED_TOPICOF = data.topicOf || {};
     window.LIVE = true;
     document.documentElement.classList.add("live");
     window.LIVE_HOOKS = !!data.hooks;
@@ -56,7 +58,7 @@
       try {
         const data = JSON.parse(e.data);
         window.LIVE_HOOKS = !!data.hooks;
-        subs.forEach((cb) => cb(data.agents));
+        subs.forEach((cb) => cb(data.agents, data));
       } catch (err) {}
     });
     es.addEventListener("reload", () => location.reload()); // `suparagent serve --dev`
@@ -71,6 +73,14 @@
       body: JSON.stringify({ id: id, text: text }),
     }).then((r) => r.ok ? null : r.text().then((t) => t.trim() || "HTTP " + r.status))
       .catch((e) => "network: " + e.message);
+  };
+
+  window.liveTopics = function (topics, topicOf) {
+    return fetch("/api/topics", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ topics: topics, topicOf: topicOf }),
+    }).catch(() => {});
   };
 
   window.liveBoard = function (patch) {

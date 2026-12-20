@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"hash/fnv"
 	"io/fs"
 	"log"
@@ -31,12 +32,21 @@ type Config struct {
 
 /* ---------------- board: the only state we own ---------------- */
 
+type Topic struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Parent    string `json:"parent"`
+	Collapsed bool   `json:"collapsed,omitempty"`
+}
+
 type Board struct {
-	mu     sync.Mutex
-	path   string
-	Cols   map[string]string `json:"cols"`
-	Titles map[string]string `json:"titles"`
-	Hidden map[string]bool   `json:"hidden"`
+	mu      sync.Mutex
+	path    string
+	Cols    map[string]string `json:"cols"`
+	Titles  map[string]string `json:"titles"`
+	Hidden  map[string]bool   `json:"hidden"`
+	Topics  []Topic           `json:"topics"`  // nested topics; slice order is the order among siblings
+	TopicOf map[string]string `json:"topicOf"` // session id -> topic id
 }
 
 func loadBoard(dataDir string) *Board {
@@ -53,7 +63,55 @@ func loadBoard(dataDir string) *Board {
 	if b.Hidden == nil {
 		b.Hidden = map[string]bool{}
 	}
+	if b.Topics == nil {
+		b.Topics = []Topic{}
+	}
+	if b.TopicOf == nil {
+		b.TopicOf = map[string]string{}
+	}
 	return b
+}
+
+// cleanTopics validates a client-sent topic tree: unique ids, existing parents, no cycles.
+func cleanTopics(ts []Topic, of map[string]string) ([]Topic, map[string]string, error) {
+	if len(ts) > 500 {
+		return nil, nil, fmt.Errorf("too many topics")
+	}
+	byID := map[string]int{}
+	out := make([]Topic, 0, len(ts))
+	for _, t := range ts {
+		t.ID, t.Title = strings.TrimSpace(t.ID), strings.TrimSpace(t.Title)
+		if t.ID == "" || len(t.ID) > 64 || len(t.Title) > 120 {
+			return nil, nil, fmt.Errorf("bad topic")
+		}
+		if _, dup := byID[t.ID]; dup {
+			return nil, nil, fmt.Errorf("duplicate topic id")
+		}
+		byID[t.ID] = len(out)
+		out = append(out, t)
+	}
+	for _, t := range out {
+		if t.Parent != "" {
+			if _, ok := byID[t.Parent]; !ok {
+				return nil, nil, fmt.Errorf("unknown parent")
+			}
+		}
+		p, steps := t.Parent, 0
+		for p != "" {
+			if p == t.ID || steps > len(out) {
+				return nil, nil, fmt.Errorf("cycle")
+			}
+			p = out[byID[p]].Parent
+			steps++
+		}
+	}
+	clean := map[string]string{}
+	for sid, tid := range of {
+		if _, ok := byID[tid]; ok && sid != "" {
+			clean[sid] = tid
+		}
+	}
+	return out, clean, nil
 }
 
 func (b *Board) save() error {
@@ -245,7 +303,7 @@ func (st *Store) Agents() []map[string]any {
 		a := map[string]any{
 			"id": s.ID, "name": s.ID[:min(8, len(s.ID))], "title": title, "summary": summary,
 			"av": colorFor(repo), "repo": repo, "branch": s.Branch, "cwd": s.CWD, "model": s.Model,
-			"col": col, "status": status, "pending": pending,
+			"col": col, "topic": st.board.TopicOf[s.ID], "status": status, "pending": pending,
 			"phase": phase, "phaseTool": phaseTool, "phaseArg": phaseArg,
 			"turns": s.Turns, "ctx": ctx,
 			"tokIn": u.In + u.CacheWrite, "tokOut": u.Out, "cacheRead": u.CacheRead,
@@ -327,7 +385,14 @@ func serve(cfg Config, static fs.FS) error {
 	hub := &Hub{clients: map[chan []byte]bool{}}
 
 	snapshot := func() map[string]any {
-		return map[string]any{"agents": st.Agents(), "hooks": st.events.HasAny()}
+		st.board.mu.Lock()
+		topics := append([]Topic{}, st.board.Topics...)
+		topicOf := map[string]string{}
+		for k, v := range st.board.TopicOf {
+			topicOf[k] = v
+		}
+		st.board.mu.Unlock()
+		return map[string]any{"agents": st.Agents(), "hooks": st.events.HasAny(), "topics": topics, "topicOf": topicOf}
 	}
 
 	var tg *Telegram
@@ -416,6 +481,37 @@ func serve(cfg Config, static fs.FS) error {
 			}
 		}
 		err := b.save()
+		b.mu.Unlock()
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		hub.send(sseMsg("agents", snapshot()))
+		writeJSON(w, map[string]bool{"ok": true})
+	})
+
+	mux.HandleFunc("/api/topics", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			http.Error(w, "POST application/json only", 405)
+			return
+		}
+		var in struct {
+			Topics  []Topic           `json:"topics"`
+			TopicOf map[string]string `json:"topicOf"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil {
+			http.Error(w, "bad request", 400)
+			return
+		}
+		ts, of, err := cleanTopics(in.Topics, in.TopicOf)
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		b := st.board
+		b.mu.Lock()
+		b.Topics, b.TopicOf = ts, of
+		err = b.save()
 		b.mu.Unlock()
 		if err != nil {
 			http.Error(w, err.Error(), 500)
