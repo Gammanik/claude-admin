@@ -59,12 +59,8 @@ type Guests struct {
 	busy    map[string]bool
 	docker  sync.Mutex
 	ready   bool
-	checked struct {
-		key string
-		ok  bool
-		at  time.Time
-	}
-	week struct {
+	checked map[string]keyCheck
+	week    struct {
 		at   time.Time
 		cost float64
 	}
@@ -283,16 +279,42 @@ func (g *Guests) apiKey() string {
 	return strings.TrimSpace(string(raw))
 }
 
-// keyOK: the key file holds a key the API accepts (a free models call, cached until the file changes).
-func (g *Guests) keyOK() bool {
-	k := g.apiKey()
+// keyOK: the shared key is one the API accepts.
+func (g *Guests) keyOK() bool { return g.valid(g.apiKey()) }
+
+func (g *Guests) ownKeyPath(x *Guest) string { return filepath.Join(g.dir(x), "api-key") }
+
+// keyFor: the guest's own key if it sent one, else the owner's shared key (then the weekly cap applies).
+func (g *Guests) keyFor(x *Guest) (key string, shared bool) {
+	if raw, err := os.ReadFile(g.ownKeyPath(x)); err == nil && strings.TrimSpace(string(raw)) != "" {
+		return strings.TrimSpace(string(raw)), false
+	}
+	return g.apiKey(), true
+}
+
+// SetKey stores a key (x nil: the shared one) and says whether the API accepts it; a rejected key isn't kept.
+func (g *Guests) SetKey(x *Guest, k string) bool {
+	k = strings.TrimSpace(k)
+	if !g.valid(k) {
+		return false
+	}
+	path := filepath.Join(g.cfg.DataDir, "guest-api-key")
+	if x != nil {
+		path = g.ownKeyPath(x)
+		_ = os.MkdirAll(filepath.Dir(path), 0o755)
+	}
+	return os.WriteFile(path, []byte(k+"\n"), 0o600) == nil
+}
+
+// valid: the API accepts the key (a free models call; accepted keys are remembered, rejected ones rechecked after a minute).
+func (g *Guests) valid(k string) bool {
 	if k == "" {
 		return false
 	}
 	g.mu.Lock()
-	if k == g.checked.key && (g.checked.ok || time.Since(g.checked.at) < time.Minute) {
-		defer g.mu.Unlock()
-		return g.checked.ok
+	if c, ok := g.checked[k]; ok && (c.ok || time.Since(c.at) < time.Minute) {
+		g.mu.Unlock()
+		return c.ok
 	}
 	g.mu.Unlock()
 	ok := false
@@ -304,9 +326,17 @@ func (g *Guests) keyOK() bool {
 		resp.Body.Close()
 	}
 	g.mu.Lock()
-	g.checked.key, g.checked.ok, g.checked.at = k, ok, time.Now()
+	if g.checked == nil || len(g.checked) > 50 {
+		g.checked = map[string]keyCheck{}
+	}
+	g.checked[k] = keyCheck{ok, time.Now()}
 	g.mu.Unlock()
 	return ok
+}
+
+type keyCheck struct {
+	ok bool
+	at time.Time
 }
 
 /* ---------------- running agents ---------------- */
@@ -377,11 +407,12 @@ func (g *Guests) ensure(x *Guest) error {
 type Step struct{ Tool, Arg, Text string }
 
 func (g *Guests) Ask(x *Guest, sid, text string, progress func(Step), done func(sid, answer string, err error)) (string, error) {
-	if spent, limit := g.Budget(x); spent >= limit {
-		return "", fmt.Errorf("%w: $%.2f of $%.2f", errOverCap, spent, limit)
-	}
-	if !g.keyOK() {
+	key, shared := g.keyFor(x)
+	if !g.valid(key) {
 		return "", errNoKey
+	}
+	if spent, limit := g.Budget(x); shared && spent >= limit {
+		return "", fmt.Errorf("%w: $%.2f of $%.2f", errOverCap, spent, limit)
 	}
 	known := false
 	if sid != "" {
@@ -491,7 +522,6 @@ func (g *Guests) ServeProxy() {
 		Director: func(r *http.Request) {
 			r.URL.Scheme, r.URL.Host, r.Host = up.Scheme, up.Host, up.Host
 			r.Header.Del("Authorization")
-			r.Header.Set("x-api-key", g.apiKey())
 		},
 		FlushInterval: -1,
 	}
@@ -510,14 +540,16 @@ func (g *Guests) ServeProxy() {
 			fail(w, 404, "not_found_error", "not here")
 			return
 		}
-		if spent, limit := g.Budget(x); spent >= limit {
-			fail(w, 429, "rate_limit_error", fmt.Sprintf("guest weekly limit reached: $%.2f of $%.2f", spent, limit))
-			return
-		}
-		if !g.keyOK() {
+		key, shared := g.keyFor(x)
+		if !g.valid(key) {
 			fail(w, 503, "api_error", errNoKey.Error())
 			return
 		}
+		if spent, limit := g.Budget(x); shared && spent >= limit {
+			fail(w, 429, "rate_limit_error", fmt.Sprintf("guest weekly limit reached: $%.2f of $%.2f", spent, limit))
+			return
+		}
+		r.Header.Set("x-api-key", key)
 		rp.ServeHTTP(w, r)
 	})
 	go func() {

@@ -454,7 +454,8 @@ func (sp *space) snapshot() map[string]any {
 			}
 		}
 		spent, limit := sp.g.Budget(sp.guest)
-		me = map[string]any{"guest": sp.guest.Name, "pct": sp.guest.Pct, "spent": spent, "limit": limit, "keyed": sp.g.keyOK()}
+		key, shared := sp.g.keyFor(sp.guest)
+		me = map[string]any{"guest": sp.guest.Name, "pct": sp.guest.Pct, "spent": spent, "limit": limit, "keyed": sp.g.valid(key), "ownKey": !shared}
 	}
 	return map[string]any{"agents": agents, "hooks": sp.st.events.HasAny(), "topics": topics, "topicOf": topicOf, "me": me}
 }

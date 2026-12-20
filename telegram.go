@@ -110,6 +110,9 @@ func (t *Telegram) announceKey() {
 		if has && !had {
 			for _, x := range t.guests.Joined() {
 				if g := t.guests.ByName(x["name"]); g != nil && g.TgID != 0 {
+					if _, shared := t.guests.keyFor(g); !shared {
+						continue // works on its own key already
+					}
 					t.sendTo(g.TgID, "Агенты подключены ✓ Можно писать задачу.\n\n"+guestHelp, true)
 				}
 			}
@@ -131,8 +134,9 @@ func (t *Telegram) poll() {
 		var updates []struct {
 			UpdateID int `json:"update_id"`
 			Message  *struct {
-				Text string `json:"text"`
-				From struct {
+				MessageID int    `json:"message_id"`
+				Text      string `json:"text"`
+				From      struct {
 					ID       int64  `json:"id"`
 					Username string `json:"username"`
 				} `json:"from"`
@@ -157,10 +161,14 @@ func (t *Telegram) poll() {
 			o := t.owner()
 			if o != 0 && m.From.ID != o {
 				if x := t.guests.admit(m.From.ID, m.From.Username); x != nil {
-					go t.guestMessage(x, m.Chat.ID, m.Text)
+					go t.guestMessage(x, m.Chat.ID, m.MessageID, m.Text)
 				} else {
 					_ = t.call("sendMessage", map[string]any{"chat_id": m.Chat.ID, "text": "Это личный бот, доступа у вас нет."}, nil)
 				}
+				continue
+			}
+			if o != 0 && strings.HasPrefix(m.Text, "/key") {
+				go t.keyCommand(nil, m.Chat.ID, m.MessageID, m.Text)
 				continue
 			}
 			if o != 0 && !strings.HasPrefix(m.Text, "/start") {
@@ -494,8 +502,12 @@ const guestHelp = `Привет! Это Claude — ИИ-помощник, кот
 Владелец бота видит эти разговоры.`
 
 // guestMessage: a guest talks to its agents right in the chat, and sees their steps.
-func (t *Telegram) guestMessage(x *Guest, chat int64, text string) {
+func (t *Telegram) guestMessage(x *Guest, chat int64, msgID int, text string) {
 	g := t.guests
+	if strings.HasPrefix(text, "/key") { // before the mirror: the key never reaches the owner's chat
+		t.keyCommand(x, chat, msgID, text)
+		return
+	}
 	owner := t.owner()
 	mirror := func(line string) { // the owner sees the guest's chat as it happens
 		if owner != 0 {
@@ -512,7 +524,11 @@ func (t *Telegram) guestMessage(x *Guest, chat int64, text string) {
 	}
 	switch {
 	case strings.HasPrefix(text, "/start"), text == "/help":
-		say(guestHelp, true)
+		help := guestHelp
+		if k, _ := g.keyFor(x); !g.valid(k) {
+			help += "\n\n" + keyHint
+		}
+		say(help, true)
 		return
 	case text == "/new":
 		g.SetCurrent(x, "")
@@ -569,7 +585,7 @@ func (t *Telegram) guestMessage(x *Guest, chat int64, text string) {
 	case errors.Is(err, errOverCap):
 		say("Лимит на эту неделю исчерпан. /usage покажет траты.", false)
 	case errors.Is(err, errNoKey):
-		say("Агенты ещё не включены: владелец бота пока их не подключил. Я ему уже написал — попробуй чуть позже.", false)
+		say(keyHint, false)
 		t.mu.Lock()
 		tell := time.Since(t.noKeyAt) > time.Hour
 		if tell {
@@ -597,5 +613,39 @@ func (t *Telegram) guestMessage(x *Guest, chat int64, text string) {
 				}
 			}
 		}()
+	}
+}
+
+const keyHint = `Чтобы Claude заработал, нужен ключ API Anthropic:
+1. Зайди на console.anthropic.com → Settings → API Keys → Create Key.
+2. В Billing пополни баланс (хватит $5, расход идёт с твоего аккаунта Anthropic).
+3. Скопируй ключ и пришли сюда: /key sk-ant-…
+Сообщение с ключом я сразу удалю.`
+
+// keyCommand: "/key sk-ant-…" from a guest (its own key) or the owner (x nil: the shared key).
+func (t *Telegram) keyCommand(x *Guest, chat int64, msgID int, text string) {
+	_ = t.call("deleteMessage", map[string]any{"chat_id": chat, "message_id": msgID}, nil)
+	k := strings.TrimSpace(strings.TrimPrefix(text, "/key"))
+	if k == "" {
+		t.sendTo(chat, keyHint, false)
+		return
+	}
+	ok := t.guests != nil && t.guests.SetKey(x, k)
+	switch {
+	case ok && x == nil:
+		t.sendTo(chat, "✓ Общий ключ для гостей принят, сообщение с ним удалено. Гости на нём ограничены своей долей твоего недельного расхода.", false)
+	case ok:
+		t.sendTo(chat, "✓ Ключ принят, сообщение с ним удалено. Можно писать задачу!", false)
+	default:
+		t.sendTo(chat, "✗ Anthropic не принял этот ключ. Проверь, что он скопирован целиком (начинается с sk-ant-) и что на балансе есть деньги.", false)
+	}
+	if x != nil {
+		if o := t.owner(); o != 0 {
+			msg := "🔑 @" + x.Name + " подключил(а) свой ключ API"
+			if !ok {
+				msg = "🔑 @" + x.Name + " прислал(а) ключ API, Anthropic его не принял"
+			}
+			t.sendTo(o, msg, false)
+		}
 	}
 }
