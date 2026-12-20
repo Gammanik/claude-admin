@@ -1,22 +1,36 @@
 /* ============================================================
    tiny markdown → html  (exports window.mdToHtml)
    supports: # headings, **bold**, *italic*, `code`, ```fences```,
-   > quote, - / 1. lists, [text](url), --- hr, paragraphs
+   > quote, - / 1. lists, [text](url) and bare http(s) links, --- hr, paragraphs
    ============================================================ */
 (function () {
   function esc(s) {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
+  /* bare http(s) addresses, minus trailing punctuation */
+  const URL_RE = /\bhttps?:\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]}]/g;
+  const link = (u, text) => '<a href="' + u.replace(/"/g, "%22") + '" target="_blank" rel="noopener">' + (text || u) + "</a>";
   function inline(s, repo) {
     s = esc(s);
-    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    /* links and code are set aside first, so emphasis and #NN never reach into them */
+    const kept = [], keep = (h) => "\u0000" + (kept.push(h) - 1) + "\u0000";
+    s = s.replace(/`([^`]+)`/g, (_, c) => keep("<code>" + c.replace(URL_RE, (u) => link(u)) + "</code>"));
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, t, u) => keep(link(u, t)));
+    s = s.replace(URL_RE, (u) => keep(link(u)));
     s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     s = s.replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>');
-    s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
     // GitHub-style #NN references → tagged so React can attach a PR hovercard + status
     s = s.replace(/(^|[^\w&#])#(\d+)\b/g, '$1<a class="gh-ref" data-num="$2">#$2</a>');
-    return s;
+    return s.replace(/\u0000(\d+)\u0000/g, (_, i) => kept[+i]);
   }
+  /* plain text with its addresses as links, for React: ["text", {url}, …] */
+  window.linkParts = (t) => {
+    const out = [];
+    let last = 0;
+    String(t || "").replace(URL_RE, (u, at) => { out.push(t.slice(last, at), { url: u }); last = at + u.length; return u; });
+    out.push(String(t || "").slice(last));
+    return out;
+  };
   window.mdToHtml = function (src, repo) {
     if (!src) return "";
     const lines = src.replace(/\r/g, "").split("\n");

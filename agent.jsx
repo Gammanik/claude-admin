@@ -182,6 +182,13 @@ function TailMessage({ text, animate, live, name, repo, onTick }) {
   );
 }
 
+/* a message's addresses as links that open in a new tab */
+function withLinks(t) {
+  if (!window.linkParts) return t;
+  return window.linkParts(t).map((p, i) => typeof p === "string" ? p
+    : React.createElement("a", { key: i, href: p.url, target: "_blank", rel: "noopener", onClick: (e) => e.stopPropagation() }, p.url));
+}
+
 function AgentDetail({ agentId, agent, onClose, docked, noComposer }) {
   const seed = useMemo(() => (window.SEED_AGENTS || []).map((a) => ({ ...a, since: Date.now() - a.secAgo * 1000 })), []);
   const id = agentId || getParam("id");
@@ -624,7 +631,7 @@ function AgentDetail({ agentId, agent, onClose, docked, noComposer }) {
       React.createElement("div", { className: "page-body" },
         stickyUser && !atTop && React.createElement("div", { className: "thread-sticky" },
           React.createElement("span", { className: "tx-caret", "aria-hidden": "true" }),
-          React.createElement("div", { className: "tx-user-text" }, stickyUser)
+          React.createElement("div", { className: "tx-user-text" }, withLinks(stickyUser))
         ),
         React.createElement(window.ZoomBadge, { zoom: tzoom, onReset: resetTzoom }),
         React.createElement("div", { className: "thread", ref: logRef, onScroll: onThreadScroll, style: { zoom: tzoom } },
@@ -639,7 +646,7 @@ function AgentDetail({ agentId, agent, onClose, docked, noComposer }) {
               : m.who === "user"
                 ? React.createElement("div", { key: i, className: "tx-user" },
                     React.createElement("span", { className: "tx-caret", "aria-hidden": "true" }),
-                    React.createElement("div", { className: "tx-user-text" }, m.text))
+                    React.createElement("div", { className: "tx-user-text" }, withLinks(m.text)))
                 : React.createElement("div", { key: i, className: "tx-turn" },
                     React.createElement("span", { className: "tx-bullet" }, "●"),
                     React.createElement("div", { className: "tx-body md" },
