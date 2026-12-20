@@ -34,18 +34,9 @@ function ViewSwitch({ view, onSwitch, theme, onTheme }) {
 
 /* right panel for a topic: summaries and statuses of its agents on top, their recent chat below, one composer */
 function TopicPanel({ topic, list, onPick }) {
-  const [to, setTo] = useState(null);
-  const [draft, setDraft] = useState("");
-  const [note, setNote] = useState("");
   const kind = (a) => window.statusMeta(a).key;
   const sorted = list.slice().sort((a, b) => (RANK[kind(a)] ?? 9) - (RANK[kind(b)] ?? 9) || a.secAgo - b.secAgo);
-  const target = (to && sorted.find((a) => a.id === to)) || sorted[0];
   const MD = window.MD;
-  const send = (t) => {
-    if (!t || !target) return;
-    if (!window.liveSend) { setNote("not connected"); return; }
-    window.liveSend(target.id, t).then((err) => setNote(err ? "not sent: " + err : "sent to " + (target.title || target.name)));
-  };
   return (
     <div className="tpp">
       <div className="tpp-top"><b>{topic.title}</b><span>{list.length} {list.length === 1 ? "agent" : "agents"}</span></div>
@@ -78,12 +69,6 @@ function TopicPanel({ topic, list, onPick }) {
           })}
         </div>
       </div>
-      {target && (
-        <div className="tpp-comp" onKeyDown={(e) => e.stopPropagation()}>
-          <window.Composer place="topic" value={draft} onChange={setDraft} onSend={send}
-            targets={sorted} target={target.id} onTarget={setTo} note={note} />
-        </div>
-      )}
     </div>
   );
 }
@@ -97,6 +82,7 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
   const [editing, setEditing] = useState(null);
   const [name, setName] = useState("");
   const [cur, setCur] = useState(null);          // "t:<id>" | "a:<id>"
+  const [to, setTo] = useState(null);
   const [shown, setShown] = useState(() => { try { return localStorage.getItem(SHOW_KEY) !== "0"; } catch (e) { return true; } });
   /* on a phone the chat doesn't fit beside the list: a tapped agent opens it full screen */
   const [phone, setPhone] = useState(() => window.matchMedia("(max-width: 640px)").matches);
@@ -369,13 +355,22 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
             {cur && cur[0] === "t" && byId[cur.slice(2)]
               ? <TopicPanel key={cur} topic={byId[cur.slice(2)]} list={subtree(cur.slice(2))} onPick={(id) => moveTo("a:" + id)} />
               : openAgent
-              ? React.createElement(Detail, { key: openAgent.id, agentId: openAgent.id, agent: openAgent, docked: true, onClose: () => (phone ? setPeek(false) : setShown(false)) })
+              ? React.createElement(Detail, { key: openAgent.id, agentId: openAgent.id, agent: openAgent, docked: true, noComposer: !phone, onClose: () => (phone ? setPeek(false) : setShown(false)) })
               : <div className="tp-empty">{cur ? "no agents here" : "pick a topic or an agent"}</div>}
           </div>
         </>
       )}
+      {!phone && window.FloatComposer && <window.FloatComposer place="topics" targets={composeTargets(cur, agents, subtree)} target={to} onTarget={setTo} />}
     </div>
   );
+}
+
+/* who the floating composer writes to: the agent under the cursor, or a topic's agents, most urgent first */
+function composeTargets(cur, agents, subtree) {
+  if (!cur) return [];
+  if (cur[0] === "a") return agents.filter((a) => a.id === cur.slice(2));
+  const kind = (a) => window.statusMeta(a).key;
+  return subtree(cur.slice(2)).slice().sort((a, b) => (RANK[kind(a)] ?? 9) - (RANK[kind(b)] ?? 9) || a.secAgo - b.secAgo);
 }
 
 window.ViewSwitch = ViewSwitch;

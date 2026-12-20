@@ -182,7 +182,7 @@ function TailMessage({ text, animate, live, name, repo, onTick }) {
   );
 }
 
-function AgentDetail({ agentId, agent, onClose, docked }) {
+function AgentDetail({ agentId, agent, onClose, docked, noComposer }) {
   const seed = useMemo(() => (window.SEED_AGENTS || []).map((a) => ({ ...a, since: Date.now() - a.secAgo * 1000 })), []);
   const id = agentId || getParam("id");
   const base = agent || seed.find((a) => a.id === id) || seed[0];
@@ -713,7 +713,7 @@ function AgentDetail({ agentId, agent, onClose, docked }) {
         ),
 
         /* bottom: composer for free replies; hidden while a decision is inline in the stream */
-        (pending && !acting)
+        (pending && !acting) || noComposer
           ? null
           : React.createElement(Composer, { place: docked ? "dock" : "agent", value: draft, onChange: setDraft, onSend: send, onEmptyEnter: docked ? null : dismiss,
               autoFocus: !docked && !window.matchMedia("(max-width: 640px)").matches,

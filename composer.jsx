@@ -2,7 +2,9 @@
    Composer — the one message box: agent page, topic panel, inline decision reply.
    Grows with the text up to its height; the top edge drags the height
    (remembered per place in localStorage), a double click on it goes back to auto.
-   exports: window.Composer
+   FloatComposer — the same box as its own window: drag the bar to move, the right edge for width,
+   the top edge for height; place and size kept in localStorage, double click on the bar resets.
+   exports: window.Composer, window.FloatComposer
    ============================================================ */
 (function () {
 const { useState, useEffect, useRef } = React;
@@ -120,5 +122,60 @@ function Composer({ value, onChange, onSend, onEmptyEnter, pendingActive, onOptN
   );
 }
 
+function FloatComposer({ place, targets, target, onTarget }) {
+  const key = "aa.float." + place;
+  const def = () => { const w = Math.min(560, Math.max(320, innerWidth * 0.36)); return { x: innerWidth - w - 24, b: 20, w }; };
+  const [box, setBox] = useState(() => { try { return JSON.parse(localStorage.getItem(key)) || def(); } catch (e) { return def(); } });
+  const [drafts, setDrafts] = useState({});
+  const [note, setNote] = useState("");
+  const cur = targets.find((a) => a.id === target) || targets[0];
+  useEffect(() => { setNote(""); }, [cur && cur.id]);
+
+  const keep = (b) => {
+    const w = Math.min(innerWidth - 16, Math.max(260, b.w));
+    const nb = { w, x: Math.min(innerWidth - w - 8, Math.max(8, b.x)), b: Math.min(innerHeight - 80, Math.max(8, b.b)) };
+    setBox(nb);
+    return nb;
+  };
+  const drag = (e, f) => {
+    if (e.target.closest("select")) return;
+    e.preventDefault();
+    const x0 = e.clientX, y0 = e.clientY, b0 = box;
+    let last = b0;
+    const move = (ev) => { last = keep(f(b0, ev.clientX - x0, ev.clientY - y0)); };
+    const up = () => {
+      removeEventListener("pointermove", move); removeEventListener("pointerup", up);
+      document.body.classList.remove("cmp-moving");
+      localStorage.setItem(key, JSON.stringify(last));
+    };
+    document.body.classList.add("cmp-moving");
+    addEventListener("pointermove", move); addEventListener("pointerup", up);
+  };
+  const reset = () => { localStorage.removeItem(key); setBox(def()); };
+
+  if (!cur) return null;
+  const send = (t) => {
+    if (!window.liveSend) { setNote("not connected"); return; }
+    setNote("sending…");
+    window.liveSend(cur.id, t).then((err) => setNote(err ? "not sent: " + err : "sent"));
+  };
+  return (
+    <div className="cmp-float" style={{ left: box.x, bottom: box.b, width: box.w }} onKeyDown={(e) => e.stopPropagation()}>
+      <div className="cmp-bar" onPointerDown={(e) => drag(e, (b, dx, dy) => ({ ...b, x: b.x + dx, b: b.b - dy }))} onDoubleClick={reset} title="drag to move · double click: back to the corner">
+        <span className="cmp-dots" />
+        <span className="cmp-lbl">to</span>
+        {targets.length > 1
+          ? <select value={cur.id} onChange={(e) => onTarget(e.target.value)}>
+              {targets.map((a) => <option key={a.id} value={a.id}>{a.title || a.name}</option>)}
+            </select>
+          : <b>{cur.title || cur.name}</b>}
+      </div>
+      <Composer place={place} value={drafts[cur.id] || ""} onChange={(v) => setDrafts((d) => ({ ...d, [cur.id]: v }))} onSend={send} note={note} />
+      <div className="cmp-w" onPointerDown={(e) => drag(e, (b, dx) => ({ ...b, w: b.w + dx }))} title="drag for width" />
+    </div>
+  );
+}
+
 window.Composer = Composer;
+window.FloatComposer = FloatComposer;
 })();
