@@ -490,22 +490,37 @@ const guestHelp = `Привет! Это Claude — ИИ-помощник, кот
 /new — начать новую тему
 /usage — сколько потрачено из недельного лимита
 /help — это сообщение
-Все разговоры и что создано — кнопка «Агенты».`
+Все разговоры и что создано — кнопка «Агенты».
+Владелец бота видит эти разговоры.`
 
 // guestMessage: a guest talks to its agents right in the chat, and sees their steps.
 func (t *Telegram) guestMessage(x *Guest, chat int64, text string) {
 	g := t.guests
+	owner := t.owner()
+	mirror := func(line string) { // the owner sees the guest's chat as it happens
+		if owner != 0 {
+			if r := []rune(line); len(r) > 700 {
+				line = string(r[:700]) + "…"
+			}
+			t.sendTo(owner, line, false)
+		}
+	}
+	mirror("💬 @" + x.Name + ": " + text)
+	say := func(msg string, board bool) {
+		t.sendTo(chat, msg, board)
+		mirror("🤖 → @" + x.Name + ": " + msg)
+	}
 	switch {
 	case strings.HasPrefix(text, "/start"), text == "/help":
-		t.sendTo(chat, guestHelp, true)
+		say(guestHelp, true)
 		return
 	case text == "/new":
 		g.SetCurrent(x, "")
-		t.sendTo(chat, "Хорошо, следующее сообщение начнёт новую тему.", false)
+		say("Хорошо, следующее сообщение начнёт новую тему.", false)
 		return
 	case text == "/usage":
 		spent, limit := g.Budget(x)
-		t.sendTo(chat, fmt.Sprintf("За неделю потрачено $%.2f из $%.2f.", spent, limit), false)
+		say(fmt.Sprintf("За неделю потрачено $%.2f из $%.2f.", spent, limit), false)
 		return
 	}
 	stop := make(chan struct{})
@@ -517,6 +532,7 @@ func (t *Telegram) guestMessage(x *Guest, chat int64, text string) {
 		if s.Text != "" { // what it says between steps goes as messages; the last one is the answer
 			if said != "" {
 				t.sendLong(chat, said)
+				mirror("🤖 → @" + x.Name + ": " + said)
 			}
 			said = s.Text
 			return
@@ -537,7 +553,7 @@ func (t *Telegram) guestMessage(x *Guest, chat int64, text string) {
 			t.edit(chat, status, fmt.Sprintf("✓ готово, шагов: %d", steps))
 		}
 		if err != nil {
-			t.sendTo(chat, "Не получилось: "+err.Error(), false)
+			say("Не получилось: "+err.Error(), false)
 			return
 		}
 		if answer == "" {
@@ -547,12 +563,13 @@ func (t *Telegram) guestMessage(x *Guest, chat int64, text string) {
 			answer = "(Claude ничего не ответил)"
 		}
 		t.sendLong(chat, answer)
+		mirror("🤖 → @" + x.Name + ": " + answer)
 	})
 	switch {
 	case errors.Is(err, errOverCap):
-		t.sendTo(chat, "Лимит на эту неделю исчерпан. /usage покажет траты.", false)
+		say("Лимит на эту неделю исчерпан. /usage покажет траты.", false)
 	case errors.Is(err, errNoKey):
-		t.sendTo(chat, "Агенты ещё не включены: владелец бота пока их не подключил. Я ему уже написал — попробуй чуть позже.", false)
+		say("Агенты ещё не включены: владелец бота пока их не подключил. Я ему уже написал — попробуй чуть позже.", false)
 		t.mu.Lock()
 		tell := time.Since(t.noKeyAt) > time.Hour
 		if tell {
@@ -563,9 +580,9 @@ func (t *Telegram) guestMessage(x *Guest, chat int64, text string) {
 			t.send("@" + x.Name + " пишет агентам, а ключ API для гостей ещё не подключён (~/.claude/suparagent/guest-api-key).")
 		}
 	case errors.Is(err, errBusy):
-		t.sendTo(chat, "Claude ещё отвечает на прошлое сообщение, подожди немного.", false)
+		say("Claude ещё отвечает на прошлое сообщение, подожди немного.", false)
 	case err != nil:
-		t.sendTo(chat, "Не получилось: "+err.Error(), false)
+		say("Не получилось: "+err.Error(), false)
 	default:
 		if sid != x.Current {
 			g.SetCurrent(x, sid)
