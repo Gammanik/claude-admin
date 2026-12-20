@@ -1,29 +1,34 @@
 # AGENTS.md
 
-Доска агентов Claude Code: Go-сервер (`main.go`, `server.go`, `send.go`, …) + фронт без сборки (`*.jsx` через Babel в браузере, вшиты в бинарь `go:embed`). Обзор и запуск — `README.md`.
+suparagent: a live board for Claude Code sessions. A Go server (`main.go`, `server.go`, …) plus a frontend
+with no build step (`*.jsx` compiled by Babel in the browser), embedded into the binary with `go:embed`.
+What it does and how to run it: `README.md`; how it works inside: `docs/ARCHITECTURE.md`.
 
-## Несколько сессий в одном репо
-Здесь часто одновременно работают несколько сессий Claude. Чтобы не затирать друг друга:
-- Перед правкой: `git pull --rebase`, `ListAgents` и короткое сообщение тем, кто в этом репо: какие файлы берёшь.
-- Коммить сразу и маленькими кусками, файлы — явными путями (`git add a.jsx b.css`), пушить в `main` (`git pull --rebase` перед push). Не держать несохранённые правки дольше одной задачи.
-- Чужие незакоммиченные правки не коммитить, не stash-ить, не откатывать. Неясно, чьи, — спросить сессии или пользователя.
-- После коммита, меняющего поведение, сообщить остальным одной строкой: хеш и что поменялось.
+## Build and run
+- `go build -o suparagent . && go vet . && go test ./...` before every commit.
+- `go run . serve --dev --addr 127.0.0.1:4318`: frontend from disk, the page reloads on save. Use a port
+  other than 4317 if a board is already running there. It reads your real `~/.claude`.
+- Opened as static files (`python3 -m http.server` in the repo), the frontend runs on the mock data in
+  `data.js`: the safe place to click around.
+- After editing `*.jsx` / `*.css` / `*.js`, bump their `?v=` in `index.html` (and `agent.html` where
+  they are loaded too): phones and browsers keep the old file otherwise. The binary embeds the files:
+  rebuild it to see frontend changes outside `--dev`.
 
-## Сборка и рабочий сервер
-- Сборка: `go build -o suparagent . && go vet .` (если `go` ругается на версию тулчейна — `env -u GOROOT go build …`).
-- `./suparagent` в корне — это и сервер, и бинарь хуков (`~/.claude/settings.json` вызывает `<путь>/suparagent hook`): не переименовывать и не удалять.
-- Рабочий сервер собирать только из чистого `origin/main`, не из рабочего каталога с чужими правками:
-  ```bash
-  git fetch -q && git worktree add --detach /tmp/sa-build origin/main
-  (cd /tmp/sa-build && go build -o ~/Documents/proj/personal/agents-admin/suparagent .)
-  git worktree remove /tmp/sa-build
-  cp ~/Documents/proj/personal/agents-admin/suparagent ~/.claude/suparagent/bin/suparagent
-  ```
-  Рабочий сервер и `tailscaled` (userspace, Funnel на 443 → 4317) крутит launchd: `~/Library/LaunchAgents/com.suparagent.{server,tailscaled}.plist`, стартуют при входе и поднимаются после падения. Руками `./suparagent` на 4317 не запускать.
-  launchd запускает копию из `~/.claude/suparagent/bin/` с рабочей папкой `~/.claude/suparagent`: каждый новый бинарь в `~/Documents` macOS заново спрашивает про доступ к «Документам», и до клика сервер висит, не стартуя. Прокси Claude API для гостей — `127.0.0.1:4316`.
-  Перезапуск после сборки: `launchctl kickstart -k gui/$(id -u)/com.suparagent.server`. Лог: `~/.claude/suparagent/server.log`. Токен бота — `~/.claude/suparagent/tg-token`. Перед перезапуском предупредить остальных.
-- Фронт: после правок `*.jsx`/`*.css` поднять `?v=` в `index.html` и `agent.html`, иначе телефон держит старое из кеша.
+## Layout
+- `transcript.go`: incremental parser of `~/.claude/projects/*/*.jsonl` into the agent model.
+- `events.go`: the `hook` command (appends Claude Code hook events to `events.jsonl`) and the status
+  and phase derived from them.
+- `server.go`: HTTP API, SSE stream, board state (`board.json`), auth by token.
+- `send.go`: messages into sessions (`claude attach` via `expect` for background sessions, `--resume`
+  for finished ones), stop.
+- `telegram.go`: owner-only bot: notifications, replies to agents, Mini App sign-in.
+- Frontend: `app.jsx` (board), `topics.jsx` (Topics), `agent.jsx` (agent page), `composer.jsx`
+  (message box), `ui.jsx` (shared parts), `live.js` (API client), `md.js` (markdown).
+- Every `.jsx` file is an IIFE that exports through `window.X`; load order is in `index.html`.
 
-## Проверка
-- `go build` и `go vet`, затем реальный прогон в браузере: открыть доску, нет ошибок в консоли, затронутый экран работает.
-- Отправку в сессии (`/api/send`) проверять только на одноразовой сессии (`claude --bg -n zz-… "…"`), потом `claude stop` + `claude rm` и скрыть карточку.
+## Conventions
+- No new dependencies: Go standard library only; React, ReactDOM and Babel come from a CDN.
+- Small, focused commits; the message says what changed for the user and why.
+- Real sessions are real work: don't send to, stop or hide someone's agents while testing. Test sending
+  on a throwaway session (`claude --bg -n zz-test "hi"`), then `claude stop` and `claude rm` it.
+- `CLAUDE.local.md`, if present, holds the maintainer's local notes (not in git).

@@ -1,121 +1,122 @@
 # suparagent
 
-Локальный дашборд для твоих агентов Claude Code в одну команду: канбан-доска
-всех сессий, живые транскрипты и страж **suparagent**, который сам одобряет
-безопасные tool-запросы и эскалирует тебе только рискованные.
+**One screen for all your Claude Code agents.** Run ten sessions at once and still know
+which one is working, which one is waiting for you and what each of them just did, then
+answer any of them from the browser, your phone or Telegram.
 
-```
-┌─────────────┐    статика + /api      ┌───────────┐   читает/следит  ┌────────────┐
-│   браузер    │ ◄───────────────────► │ server.js │ ◄──────────────► │  ~/.claude │
-│ (React, CDN) │       SSE-стрим       │ (node,    │    запускает     │  сессии,   │
-└─────────────┘                        │  zero-dep)│    claude CLI    │  очереди   │
-                                       └───────────┘                  └────────────┘
-```
+![Topics: agents grouped by project, the open agent's chat on the right](docs/img/topics.jpg)
 
-## Быстрый старт
+One Go binary, no dependencies, no database, nothing to sign up for. It reads what Claude Code
+already writes to `~/.claude` and serves a live board on `127.0.0.1`.
+
+[Русская версия](README.ru.md) · [How it works](docs/ARCHITECTURE.md)
+
+## Why
+
+Running several agents in parallel is the fastest way to use Claude Code, and also the easiest
+way to lose track: one is blocked on a permission prompt, one finished twenty minutes ago,
+one is quietly looping. Terminal tabs don't tell you which is which. suparagent does:
+
+- **Live status for every session**: working, needs you, in review, done, stalled.
+  It comes from Claude Code hooks, so it is exact, not guessed.
+- **The full conversation, live.** Messages, thinking, tool calls and results stream in as
+  they happen, with tokens, cost and context use.
+- **Talk back from anywhere.** Type into any agent from the board. Background sessions get
+  the message right away; finished ones are resumed. Stop an agent with one key.
+- **Your phone and Telegram.** Open the board on your phone over Tailscale Funnel, or use the
+  Telegram bot: it tells you when an agent needs you and lets you reply in the chat.
+
+## Features
+
+| | |
+|---|---|
+| **Board** | Kanban columns of agents; drag to reorder, rename, hide. Keyboard first (`h j k l`, `enter`, `/`). |
+| **Topics** | Nested groups of agents (per project, per feature), freshest first at every level. The open agent's chat sits on the right, with browser-like tabs (`ctrl+[` / `ctrl+]`). |
+| **Agent page** | The transcript like the Claude Code CLI: steps folded, links clickable, pull requests and their state. |
+| **Message box** | Float it anywhere, resize it from any corner, or drop it at the bottom of the screen to get the CLI prompt. |
+| **Stop / remove** | `Delete` or `ctrl+x` stops a working agent; press again to hide it. |
+| **Files** | Browse the folders your agents work in, right from the board. |
+| **Phone** | A token link or a Telegram Mini App; works as a home-screen app. |
+| **Telegram** | Notifications when an agent needs you or finishes; reply in the chat, `/agents` to pick whom you talk to. |
+| **Themes** | dark, light, beige (`t`). |
+
+![Board: every agent as a card with its last step](docs/img/board.jpg)
+
+## Quick start
+
+Requires Go 1.22+, the Claude Code CLI and macOS or Linux (`expect` is used to type into
+background sessions; it ships with macOS).
 
 ```bash
-go install github.com/Gammanik/claude-admin@latest   # или: go build -o suparagent .
-suparagent install-hooks           # покажет, что добавится в ~/.claude/settings.json
-suparagent install-hooks --write   # применить (бэкап: settings.json.bak-suparagent)
-suparagent                         # → http://127.0.0.1:4317
+git clone https://github.com/Gammanik/claude-admin && cd claude-admin
+go build -o suparagent .
+./suparagent install-hooks           # shows what it would add to ~/.claude/settings.json
+./suparagent install-hooks --write   # adds it (backup: settings.json.bak-suparagent)
+./suparagent --open                  # → http://127.0.0.1:4317
 ```
 
-Один бинарник без зависимостей, фронт встроен. Доска читает
-`~/.claude/projects/*/*.jsonl` (токены, стоимость, контекст, todo, чат) и
-события хуков из `~/.claude/suparagent/events.jsonl` (статусы working /
-needs you / review / done). Без хуков статус угадывается по транскрипту.
+The hooks only append one line per event to `~/.claude/suparagent/events.jsonl`; without
+them the board still works and guesses status from transcripts.
 
-Разработка фронта — правки видны сразу после сохранения:
+To send messages from the board, start agents as background sessions:
+`claude --bg "task"`. Sessions open in a terminal stay read-only on the board (answer them there).
+
+### Options
+
+| flag | default | |
+|---|---|---|
+| `--addr` | `127.0.0.1:4317` | listen address |
+| `--days` | `7` | show sessions active in the last N days |
+| `--claude-dir` | `~/.claude` | Claude Code config dir |
+| `--token` | | require this token (generated when `--public-url` is set) |
+| `--public-url` | | public https address of the board, e.g. from Tailscale Funnel |
+| `--tg-bot-token` | | Telegram bot token from @BotFather |
+| `--dev` / `--root` | | serve the frontend from disk and reload on save |
+
+Prices for the cost estimate can be overridden in `~/.claude/suparagent/prices.json`
+(`{"opus":{"in":5,"out":25}}`, USD per 1M tokens).
+
+## Phone and Telegram
+
+Your agents live on your laptop, so the phone looks at the laptop through a public HTTPS
+address from Tailscale Funnel (free, stable address).
+
+1. Install Tailscale and sign in: <https://tailscale.com/download>.
+2. `tailscale funnel --bg 4317` prints `https://<laptop>.<tailnet>.ts.net`.
+3. Optional: create a bot with @BotFather (`/newbot`) and copy its token.
+4. Run:
+   ```bash
+   ./suparagent --public-url https://<laptop>.<tailnet>.ts.net --tg-bot-token <token>
+   ```
+   An access token is generated (`~/.claude/suparagent/token`); the log prints the link for
+   your phone: `…/?token=…`. Nothing on the API answers without it.
+5. Send `/start` to the bot: it binds to you (the first account only) and nobody else can use it.
+   The menu button next to the input opens the board as a Mini App, signed in by Telegram.
+
+Without `--public-url` and `--tg-bot-token` everything stays on 127.0.0.1. When the laptop
+sleeps the board is offline: the data is nowhere else.
+
+## Development
 
 ```bash
-go run . serve --dev      # статика с диска, страница перезагружается сама
+go run . serve --dev   # frontend from disk, the page reloads itself
 go test ./...
 ```
 
-Флаги `serve`: `--addr` (по умолчанию 127.0.0.1:4317), `--days 7`,
-`--claude-dir`, `--dev`, `--root`, `--open`. Цены для оценки стоимости
-можно переопределить в `~/.claude/suparagent/prices.json`
-(`{"opus":{"in":5,"out":25}}`, USD за 1M токенов).
+The frontend is plain React with in-browser Babel: no bundler, no `node_modules`. Opened as
+a static page without the server, it runs on the mock data in `data.js`.
 
-Свои данные доски (колонки, переименования, скрытые сессии) лежат в
-`~/.claude/suparagent/board.json`. Открытый как файл `index.html` по-прежнему
-работает на мок-данных из `data.js`.
-
-## Топики
-
-Переключатель **Board / Topics** справа сверху. В «Topics» агенты группируются во вложенные топики, как переключатели в Notion:
-перетащите агента на топик, топик на топик (вложить), отметьте несколько агентов галочками и нажмите
-**Group into topic**. Над топиком показан самый «тревожный» статус внутри (needs you, error, working…).
-Дерево хранится в `~/.claude/suparagent/board.json` (`topics`, `topicOf`), API: `POST /api/topics`
-(`{topics:[{id,title,parent,collapsed}], topicOf:{sessionId: topicId}}`, проверка на циклы и несуществующих родителей).
-Адрес вида `/#topics` открывает этот вид сразу.
-
-## Телефон и Telegram
-
-Агенты и их файлы живут на ноуте, поэтому телефон смотрит на ноут через
-публичный HTTPS-адрес от Tailscale Funnel (бесплатно, адрес постоянный).
-
-1. Поставить Tailscale на ноут и войти: <https://tailscale.com/download>.
-2. `tailscale funnel --bg 4317` → печатает адрес `https://<ноут>.<tailnet>.ts.net`
-   (в первый раз попросит включить HTTPS и Funnel по ссылке — нажать).
-3. В Telegram у @BotFather: `/newbot` → получить токен бота.
-4. Запустить:
-   ```bash
-   suparagent --public-url https://<ноут>.<tailnet>.ts.net --tg-bot-token <токен>
-   ```
-   Токен доступа сгенерируется сам (`~/.claude/suparagent/token`), в логе будет
-   ссылка для браузера телефона: `…/?token=…`.
-5. Написать боту `/start` — он привязывается к вам (только к первому, кто написал).
-   Кнопка «Агенты» слева от поля ввода открывает доску как Mini App, без токена:
-   вход по подписи Telegram. Бот пишет, когда агент ждёт разрешения, закончил ход
-   или завис.
-
-Без `--public-url` и `--tg-bot-token` всё остаётся только на 127.0.0.1.
-Когда ноут спит или офлайн, доска недоступна: данных больше нигде нет.
-
-## Гости
-
-Другим аккаунтам Telegram можно дать свою пустую доску и чат с агентами в боте.
-Агенты гостя работают в Docker-контейнере (`suparagent-guest`) во внутренней
-сети: без интернета, без файлов ноута и его локальных портов. Наружу из неё
-только шлюз к прокси Claude API на `127.0.0.1:4316`, который подставляет ключ
-и останавливает гостя на его доле вашего недельного расхода.
-
-```bash
-suparagent guest add <ник в telegram> [процент, по умолчанию 5]
-suparagent guest slots <n>      # n мест для любого, кто напишет боту
-suparagent guest list | remove <ник>
-```
-
-Ключ API из Console (с лимитом трат) — в `~/.claude/suparagent/guest-api-key`.
-Гость пишет боту `/start`, дальше задачи сообщениями; `/new` — новый агент,
-`/usage` — траты. Кнопка «Агенты» открывает его доску. Нужен запущенный Docker.
-
-## Что в проекте
-
-| файл | роль |
+| file | |
 |---|---|
-| `main.go` `server.go` | Go-сервер: статика + `/api/agents`, `/api/stream` (SSE), `/api/board` |
-| `transcript.go` | инкрементальный парсер транскриптов Claude Code |
-| `events.go` | `suparagent hook` и статусы по событиям хуков |
-| `live.js` | подключает фронт к API вместо моков |
-| `server.js` | старый Node-сервер (только статика) |
-| `index.html` | страница доски — React/Babel с CDN, без бандлера |
-| `app.jsx` | доска: колонки, топбар, drag & drop, клавиатурная навигация |
-| `ui.jsx` | общие компоненты: карточки, аватары, статусы, список PR |
-| `agent.jsx` / `agent.html` | детальный экран агента: транскрипт, композер |
-| `chat.jsx` | рендер чата |
-| `suparagent.jsx` | консоль стража (лента одобрений, переключатель паузы) |
-| `data.js` | мок-данные (остаются как фикстура / режим `--mock`) |
-| `md.js` | крошечный markdown-рендерер |
-| `*.css` | темы (dark / light / beige), доска, карточки, страж |
+| `main.go` `server.go` | CLI, HTTP API, SSE stream, auth |
+| `transcript.go` | incremental parser of Claude Code transcripts |
+| `events.go` | the `hook` command and status from hook events |
+| `send.go` | typing into sessions (`claude attach`), resume, stop |
+| `telegram.go` | the bot: notifications, replies, Mini App sign-in |
+| `fs.go` `prs.go` | file browser, pull request state |
+| `app.jsx` `topics.jsx` `agent.jsx` `composer.jsx` `ui.jsx` | board, topics, agent page, message box, shared parts |
+| `live.js` `md.js` | API client, tiny markdown renderer |
 
-## Клавиатура
+## License
 
-`h j k l` навигация · `enter` открыть агента · `/` поиск · `n` новый агент ·
-`t` смена темы · `esc` закрыть
-
-## Лицензия
-
-Приватный проект, без лицензии.
+MIT
