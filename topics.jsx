@@ -79,10 +79,9 @@ function TopicsView({ agents, now, onOpen }) {
         onDragStart={() => setDrag({ kind: "agent", id: a.id })} onDragEnd={() => { setDrag(null); setOver(null); }}
         onClick={() => onOpen(a.id)}>
         <input type="checkbox" checked={sel.has(a.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggleSel(a.id)} />
-        <span className={"tp-dot st-" + m.key} title={m.label} />
         <span className="tp-title">{a.title}</span>
         <span className="tp-sub">{a.repo}{a.branch ? " · " + a.branch : ""}</span>
-        <span className="tp-meta">{m.label} · {window.fmtAgo(a.secAgo)}{a.cost > 0 ? " · $" + a.cost.toFixed(2) : ""}</span>
+        <span className="tp-meta"><span className={"tp-st st-" + m.key}>{m.label}</span> · {window.fmtAgo(a.secAgo)}{a.cost > 0 ? " · $" + a.cost.toFixed(2) : ""}</span>
       </div>
     );
   };
@@ -90,28 +89,28 @@ function TopicsView({ agents, now, onOpen }) {
   const topicBlock = (t) => {
     const list = subtree(t.id), r = rollup(list);
     const children = kids(t.id), mine = own(t.id);
-    const bits = Object.keys(r.n).sort((x, y) => RANK[x] - RANK[y]).map((k) => r.n[k] + " " + LABEL[k]).join(" · ");
+    const bits = Object.keys(r.n).sort((x, y) => RANK[x] - RANK[y]);
     return (
       <div key={t.id} className="tp">
-        <div className={"tp-head" + (over === t.id ? " over" : "")} draggable
+        <div className={"tp-head" + (over === t.id ? " over" : "") + (t.collapsed ? " folded" : "")} draggable
+          onClick={() => { if (editing !== t.id) upd(t.id, { collapsed: !t.collapsed }); }}
           onDragStart={(e) => { setDrag({ kind: "topic", id: t.id }); e.stopPropagation(); }}
           onDragEnd={() => { setDrag(null); setOver(null); }}
           onDragOver={(e) => { if (drag && !(drag.kind === "topic" && (drag.id === t.id || isUnder(t.id, drag.id)))) { e.preventDefault(); e.stopPropagation(); setOver(t.id); } }}
           onDragLeave={() => { if (over === t.id) setOver(null); }}
           onDrop={(e) => { e.preventDefault(); e.stopPropagation(); dropOn(t.id); }}>
-          <button className="tp-chev" onClick={() => upd(t.id, { collapsed: !t.collapsed })}>{t.collapsed ? "▸" : "▾"}</button>
-          <span className={"tp-dot st-" + r.key} />
           {editing === t.id ? (
-            <input className="tp-edit" autoFocus defaultValue={t.title}
+            <input className="tp-edit" autoFocus defaultValue={t.title} onClick={(e) => e.stopPropagation()}
               onBlur={(e) => { upd(t.id, { title: e.target.value.trim() || t.title }); setEditing(null); }}
               onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); if (e.key === "Escape") setEditing(null); e.stopPropagation(); }} />
           ) : (
-            <span className="tp-name" onDoubleClick={() => setEditing(t.id)}>{t.title}</span>
+            <span className="tp-name" onDoubleClick={(e) => { e.stopPropagation(); setEditing(t.id); }}>{t.title}</span>
           )}
-          <span className="tp-meta">{r.total ? r.total + (r.total === 1 ? " agent" : " agents") + (bits ? " · " + bits : "") : "empty"}</span>
-          <span className="tp-acts">
+          <span className="tp-meta">{r.total
+            ? <>{r.total + (r.total === 1 ? " agent" : " agents")}{bits.map((k) => <span key={k}> · <span className={"tp-st st-" + k}>{r.n[k] + " " + LABEL[k]}</span></span>)}</>
+            : "empty"}</span>
+          <span className="tp-acts" onClick={(e) => e.stopPropagation()}>
             <button title="add sub-topic" onClick={() => addTopic(t.id)}>+</button>
-            <button title="rename" onClick={() => setEditing(t.id)}>✎</button>
             <button className="x" title="delete topic" onClick={() => removeTopic(t)}>×</button>
           </span>
         </div>
@@ -121,7 +120,6 @@ function TopicsView({ agents, now, onOpen }) {
             onDrop={(e) => { e.preventDefault(); e.stopPropagation(); dropOn(t.id); }}>
             {children.map(topicBlock)}
             {mine.map(agentRow)}
-            {!children.length && !mine.length && <div className="tp-empty">drop agents here</div>}
           </div>
         )}
       </div>
@@ -133,7 +131,6 @@ function TopicsView({ agents, now, onOpen }) {
       <div className="topics-in" onClick={(e) => e.stopPropagation()}>
         <div className="tp-top">
           <h1>Topics</h1>
-          <span className="tp-hint">drag agents into topics, drag topics into topics, tick several to group them</span>
           <span className="foot-spacer" />
           <button className="tp-add" onClick={() => addTopic("")}>+ topic</button>
         </div>
@@ -142,10 +139,10 @@ function TopicsView({ agents, now, onOpen }) {
           onDragOver={(e) => { if (drag) { e.preventDefault(); setOver(""); } }}
           onDragLeave={() => { if (over === "") setOver(null); }}
           onDrop={(e) => { e.preventDefault(); dropOn(""); }}>
-          <div className="tp-head static"><span className="tp-dot st-done" /><span className="tp-name">Ungrouped</span>
+          <div className="tp-head static"><span className="tp-name">Ungrouped</span>
             <span className="tp-meta">{ungrouped.length}</span></div>
           <div className="tp-body flat">{ungrouped.map(agentRow)}
-            {!ungrouped.length && <div className="tp-empty">every agent is in a topic</div>}</div>
+</div>
         </div>
       </div>
       {sel.size > 0 && (
