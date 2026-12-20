@@ -343,7 +343,7 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
     <div className="topics-wrap">
       <div className="topics" ref={listRef} onClick={() => setSel(new Set())}>
         <window.ZoomBadge zoom={tzoom} onReset={resetTzoom} />
-        <div className="topics-in" data-zoom style={{ zoom: tzoom }} onClick={(e) => e.stopPropagation()}>
+        <div className="topics-in" data-zoom style={{ zoom: tzoom, maxWidth: !phone && !shown ? "min(860px, calc((" + (100 - pct) + "vw - 57px) / " + tzoom + "))" : undefined }} onClick={(e) => e.stopPropagation()}>
           <div className="tp-top">
             <h1>Topics</h1>
             <ViewSwitch view={view} onSwitch={onSwitch} theme={theme} onTheme={onTheme} />
