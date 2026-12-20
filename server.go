@@ -47,6 +47,7 @@ type Board struct {
 	Hidden  map[string]bool   `json:"hidden"`
 	Topics  []Topic           `json:"topics"`  // nested topics; slice order is the order among siblings
 	TopicOf map[string]string `json:"topicOf"` // session id -> topic id
+	mod     time.Time
 }
 
 func loadBoard(dataDir string) *Board {
@@ -69,7 +70,21 @@ func loadBoard(dataDir string) *Board {
 	if b.TopicOf == nil {
 		b.TopicOf = map[string]string{}
 	}
+	if fi, err := os.Stat(b.path); err == nil {
+		b.mod = fi.ModTime()
+	}
 	return b
+}
+
+// fresh re-reads board.json when another process (a second suparagent on the same data dir) changed it,
+// so one instance never overwrites the other's edits. Caller holds mu.
+func (b *Board) fresh() {
+	fi, err := os.Stat(b.path)
+	if err != nil || !fi.ModTime().After(b.mod) {
+		return
+	}
+	n := loadBoard(filepath.Dir(b.path))
+	b.Cols, b.Titles, b.Hidden, b.Topics, b.TopicOf, b.mod = n.Cols, n.Titles, n.Hidden, n.Topics, n.TopicOf, n.mod
 }
 
 // cleanTopics validates a client-sent topic tree: unique ids, existing parents, no cycles.
@@ -121,7 +136,13 @@ func (b *Board) save() error {
 	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, b.path)
+	if err := os.Rename(tmp, b.path); err != nil {
+		return err
+	}
+	if fi, err := os.Stat(b.path); err == nil {
+		b.mod = fi.ModTime()
+	}
+	return nil
 }
 
 /* ---------------- prices (USD per million tokens), overridable ---------------- */
@@ -233,6 +254,7 @@ func (st *Store) Agents() []map[string]any {
 	window := time.Duration(st.cfg.Days) * 24 * time.Hour
 	st.board.mu.Lock()
 	defer st.board.mu.Unlock()
+	st.board.fresh()
 
 	var out []map[string]any
 	var order []time.Time
@@ -386,6 +408,7 @@ func serve(cfg Config, static fs.FS) error {
 
 	snapshot := func() map[string]any {
 		st.board.mu.Lock()
+		st.board.fresh()
 		topics := append([]Topic{}, st.board.Topics...)
 		topicOf := map[string]string{}
 		for k, v := range st.board.TopicOf {
@@ -467,6 +490,7 @@ func serve(cfg Config, static fs.FS) error {
 		}
 		b := st.board
 		b.mu.Lock()
+		b.fresh()
 		if in.Col != nil {
 			b.Cols[in.ID] = *in.Col
 		}

@@ -49,8 +49,6 @@ body.tp-resizing { user-select: none; cursor: col-resize; }
   border: 1px solid transparent; }
 .tp-agent:hover { background: var(--card-hover); border-color: var(--border); }
 .tp-agent.sel { background: var(--blue-soft); border-color: var(--focus-ring); }
-.tp-agent input { margin: 0; opacity: 0; accent-color: var(--accent); }
-.tp-agent:hover input, .tp-agent.sel input, .topics:has(.tp-agent.sel) .tp-agent input { opacity: 1; }
 .tp-title { font: 12px var(--mono); color: var(--text-bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46%; }
 .tp-sub { font: 11px var(--mono); color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -70,4 +68,3 @@ body.tp-resizing { user-select: none; cursor: col-resize; }
 @media (max-width: 640px) { .tp-sub { display: none; } .tp-title { max-width: 60%; } .topics { padding-top: 48px; } }
 
 .tp-head.cur, .tp-agent.cur { background: var(--blue-soft); border-color: var(--focus-ring); }
-.tp-agent input { width: 12px; height: 12px; }

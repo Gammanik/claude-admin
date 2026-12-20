@@ -1,6 +1,6 @@
 /* Topics view: nested, Notion-like groups of agents. Arrow keys walk the tree like the vault graph
    (up/down: rows, left/right: fold or step out/in). A docked panel on the right (history + composer)
-   follows the cursor on every node: an agent shows itself, a topic its most urgent agent; p shows/hides it. Drag agents/topics to regroup, tick several to group them.
+   follows the cursor on every node: an agent shows itself, a topic its most urgent agent; p shows/hides it. Drag agents/topics to regroup, ⌘/shift-click several to group them.
    State lives in board.json (topics + topicOf). */
 (function () {
 const { useState, useEffect, useMemo, useRef } = React;
@@ -98,6 +98,17 @@ function TopicsView({ agents, now, view, onSwitch }) {
     commit([...topics, t], o);
     setSel(new Set()); setName("");
   };
+  /* every ungrouped agent with a repo goes into a root topic named after the repo */
+  const groupByRepo = () => {
+    const t = topics.slice(), o = { ...of };
+    ungrouped.forEach((a) => {
+      if (!a.repo) return;
+      let top = t.find((x) => !x.parent && x.title === a.repo);
+      if (!top) { top = { id: uid(), title: a.repo, parent: "" }; t.push(top); }
+      o[a.id] = top.id;
+    });
+    commit(t, o);
+  };
   const toggleSel = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const moveTo = (key) => setCur(key);
 
@@ -161,8 +172,7 @@ function TopicsView({ agents, now, view, onSwitch }) {
     return (
       <div key={a.id} data-row={key} className={"tp-agent" + (sel.has(a.id) ? " sel" : "") + (cur === key ? " cur" : "")} draggable
         onDragStart={() => setDrag({ kind: "agent", id: a.id })} onDragEnd={() => { setDrag(null); setOver(null); }}
-        onClick={() => moveTo(key)}>
-        <input type="checkbox" checked={sel.has(a.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggleSel(a.id)} />
+        onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) toggleSel(a.id); else moveTo(key); }}>
         <span className="tp-title">{a.title}</span>
         <span className="tp-sub">{a.repo}{a.branch ? " · " + a.branch : ""}</span>
         <span className="tp-meta"><span className={"tp-st st-" + m.key}>{m.label}</span> · {window.fmtAgo(a.secAgo)}{a.cost > 0 ? " · $" + a.cost.toFixed(2) : ""}</span>
@@ -219,6 +229,7 @@ function TopicsView({ agents, now, view, onSwitch }) {
             <h1>Topics</h1>
             <span className="foot-spacer" />
             <button className="tp-add" onClick={() => addTopic("")}>+ topic</button>
+            {ungrouped.some((a) => a.repo) && <button className="tp-add" title="put ungrouped agents into topics named after their repo" onClick={groupByRepo}>group by repo</button>}
             <button className={"tp-add" + (shown ? " on" : "")} title="show / hide the agent panel (p)" onClick={() => setShown((v) => !v)}>{shown ? "hide panel" : "show panel"}</button>
             <ViewSwitch view={view} onSwitch={onSwitch} inline />
           </div>
