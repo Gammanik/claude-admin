@@ -18,7 +18,8 @@
   (cd /tmp/sa-build && go build -o ~/Documents/proj/personal/agents-admin/suparagent .)
   git worktree remove /tmp/sa-build
   ```
-  Перезапуск: остановить текущий `suparagent` (pid — `lsof -nP -iTCP:4317 -sTCP:LISTEN`) и запустить `./suparagent --public-url https://nikitas-macbook-air.tail523b0c.ts.net` (добавить `--tg-bot-token …`, если задан). Перед перезапуском предупредить остальных.
+  Рабочий сервер и `tailscaled` (userspace, Funnel на 443 → 4317) крутит launchd: `~/Library/LaunchAgents/com.suparagent.{server,tailscaled}.plist`, стартуют при входе и поднимаются после падения. Руками `./suparagent` на 4317 не запускать.
+  Перезапуск после сборки: `launchctl kickstart -k gui/$(id -u)/com.suparagent.server`. Лог: `~/.claude/suparagent/server.log`. Токен бота — `~/.claude/suparagent/tg-token`. Перед перезапуском предупредить остальных.
 - Фронт: после правок `*.jsx`/`*.css` поднять `?v=` в `index.html` и `agent.html`, иначе телефон держит старое из кеша.
 
 ## Проверка
