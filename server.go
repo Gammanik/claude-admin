@@ -622,6 +622,7 @@ func (sp *space) routes(files http.Handler) *http.ServeMux {
 			}
 		}
 		if err := sendToSession(in.ID, cwd, transcript, in.Text); err != nil {
+			log.Printf("send %s: %v", in.ID, err)
 			code := 500
 			if errors.Is(err, errInTerminal) {
 				code = 409

@@ -889,13 +889,13 @@ function stopOrRemove(a, onRemove) {
   window.liveStop(a.id).then((err) => toast(err ? "not stopped: " + err : "stopped «" + name + "» · again to remove"));
 }
 let toastT = 0;
-function toast(text) {
+function toast(text, ms) {
   let el = document.querySelector(".aa-toast");
   if (!el) { el = document.createElement("div"); el.className = "aa-toast"; document.body.appendChild(el); }
   el.textContent = text;
   el.classList.add("on");
   clearTimeout(toastT);
-  toastT = setTimeout(() => el.classList.remove("on"), 3000);
+  toastT = setTimeout(() => el.classList.remove("on"), ms || 3000);
 }
 window.isStopKey = isStopKey;
 window.stopOrRemove = stopOrRemove;

@@ -12,11 +12,9 @@
   font: 13.5px/1.55 var(--mono); letter-spacing: -0.1px; color: var(--text-bright); padding: 2px 0;
 }
 .cmp-input::placeholder { color: var(--text-faint); }
-/* terminal caret: an orange block that blinks in steps */
-.cmp-input { caret-color: #d77757; caret-shape: block; caret-animation: manual; animation: cmpCaret 1.06s steps(1) infinite; }
+/* terminal caret: a steady orange block, the size of the drag dots */
+.cmp-input { caret-color: #d77757; caret-shape: block; caret-animation: manual; }
 [data-theme="light"] .cmp-input { caret-color: #c15f3c; }
-@keyframes cmpCaret { 50% { caret-color: transparent; } }
-@media (prefers-reduced-motion: reduce) { .cmp-input { animation: none; } }
 .cmp { cursor: text; }
 .cmp-send {
   flex: none; width: 26px; height: 26px; display: grid; place-items: center; cursor: pointer;
@@ -61,8 +59,17 @@ body.cmp-moving, body.cmp-moving * { user-select: none; cursor: grabbing; }
 /* movable box: dots in the corner; once moved it floats where it was dropped */
 .cmp.movable { padding-left: 22px; }
 .cmp-move {
-  position: absolute; left: 6px; top: 9px; width: 10px; height: 14px; cursor: grab; touch-action: none; opacity: 0.35;
-  background: radial-gradient(circle, var(--text-faint) 1px, transparent 1.3px) 0 0 / 5px 5px;
+  /* = the caret block: 1ch × the font's height (1.32em), centred on the first line like the caret */
+  position: absolute; left: 7px; font: 13.5px var(--mono); width: 1ch; height: 1.32em; top: calc(10px + (1.55em - 1.32em) / 2);
+  cursor: grab; touch-action: none; opacity: 0.35;
+  --d: var(--text-faint);
+  background:  /* six dots spanning the box: its corners and the middle of its sides */
+    radial-gradient(circle at 1.2px 1.2px, var(--d) 1.1px, transparent 1.5px),
+    radial-gradient(circle at calc(100% - 1.2px) 1.2px, var(--d) 1.1px, transparent 1.5px),
+    radial-gradient(circle at 1.2px 50%, var(--d) 1.1px, transparent 1.5px),
+    radial-gradient(circle at calc(100% - 1.2px) 50%, var(--d) 1.1px, transparent 1.5px),
+    radial-gradient(circle at 1.2px calc(100% - 1.2px), var(--d) 1.1px, transparent 1.5px),
+    radial-gradient(circle at calc(100% - 1.2px) calc(100% - 1.2px), var(--d) 1.1px, transparent 1.5px);
   transition: opacity var(--dur);
 }
 .cmp.movable:hover .cmp-move, .cmp.floating .cmp-move { opacity: 1; }

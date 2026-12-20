@@ -11,8 +11,7 @@
 (function () {
 const { useState, useEffect, useRef } = React;
 
-const MIN = 38, AUTO_MAX = 220;
-const maxH = () => Math.max(MIN, innerHeight * 0.7);
+const MIN = 22, MINW = 260, AUTO_MAX = 220; // px
 
 function Composer({ movable, floatDefault, onBox, value, onChange, onSend, onEmptyEnter, pendingActive, onOptNav, onOptAccept, autoFocus, registerFocus, inline, place }) {
   const ref = useRef(null);
@@ -85,23 +84,34 @@ function Composer({ movable, floatDefault, onBox, value, onChange, onSend, onEmp
   useEffect(() => { if (onBox && boxRef.current) onBox(boxRef.current); }, [pos, h]);
 
   /* one gesture for every handle: dx/dy of the pointer → new placement and height */
-  const gesture = (e, f) => {
-    if (e.target.closest("select, button")) return;
+  /* one gesture for every handle: it moves some sides of the box (screen px); the other sides stay put,
+     a side stops at the screen edge, the box keeps a minimum size */
+  const gesture = (e, sides) => {
+    if (e.target.closest("button")) return;
     e.preventDefault();
     const r = boxRef.current.getBoundingClientRect();
-    const p0 = pos || { x: r.left, b: innerHeight - r.bottom, w: r.width };
     const h0 = ref.current.getBoundingClientRect().height;
+    const extra = r.height - h0;
+    const minH = MIN + extra, M = 8;
     const x0 = e.clientX, y0 = e.clientY;
-    let lp = p0, lh = h0;
+    let lp = null, lh = h0;
     setDrag(true);
     document.body.classList.add("cmp-moving");
     const move = (ev) => {
-      const n = f(p0, h0, ev.clientX - x0, ev.clientY - y0);
-      if (n.h != null) { lh = Math.round(Math.min(maxH(), Math.max(MIN, n.h))); setH(lh); }
-      if (n.p) {
-        const w = Math.min(innerWidth - 16, Math.max(260, n.p.w));
-        const x = n.p.keepRight ? p0.x + p0.w - w : n.p.x;
-        lp = { w, x: Math.min(innerWidth - w - 8, Math.max(8, x)), b: Math.min(innerHeight - 60, Math.max(8, n.p.b)) };
+      const dx = ev.clientX - x0, dy = ev.clientY - y0;
+      let { left: L, right: R, top: T, bottom: B } = r;
+      if (sides === "move") {
+        const mx = Math.min(innerWidth - M - R, Math.max(M - L, dx)), my = Math.min(innerHeight - M - B, Math.max(M - T, dy));
+        L += mx; R += mx; T += my; B += my;
+      } else {
+        if (sides.includes("l")) L = Math.min(R - MINW, Math.max(M, L + dx));
+        if (sides.includes("r")) R = Math.max(L + MINW, Math.min(innerWidth - M, R + dx));
+        if (sides.includes("t")) T = Math.min(B - minH, Math.max(M, T + dy));
+        if (sides.includes("b")) B = Math.max(T + minH, Math.min(innerHeight - M, B + dy));
+      }
+      if (sides !== "move" && (sides.includes("t") || sides.includes("b"))) { lh = Math.round(B - T - extra); setH(lh); }
+      if (pos || sides === "move" || sides.includes("l") || sides.includes("r") || sides.includes("b")) {
+        lp = { x: Math.round(L), w: Math.round(R - L), b: Math.round(innerHeight - B) };
         setPos(lp);
       }
     };
@@ -110,17 +120,14 @@ function Composer({ movable, floatDefault, onBox, value, onChange, onSend, onEmp
       setDrag(false);
       document.body.classList.remove("cmp-moving");
       if (lh !== h0) localStorage.setItem(key, String(lh));
-      if (lp !== p0 || pos) localStorage.setItem(posKey, JSON.stringify(lp));
+      if (lp) localStorage.setItem(posKey, JSON.stringify(lp));
     };
     addEventListener("pointermove", move); addEventListener("pointerup", up);
   };
-  const topEdge = (e) => gesture(e, (p, h0, dx, dy) => ({ h: h0 - dy }));
-  const moveBy = (e) => gesture(e, (p, h0, dx, dy) => ({ p: { ...p, x: p.x + dx, b: p.b - dy } }));
-  const rightEdge = (e) => gesture(e, (p, h0, dx) => ({ p: { ...p, w: p.w + dx } }));
-  const corner = (top, left) => (e) => gesture(e, (p, h0, dx, dy) => {
-    const nh = Math.min(maxH(), Math.max(MIN, top ? h0 - dy : h0 + dy));
-    return { h: nh, p: { x: p.x + dx, w: left ? p.w - dx : p.w + dx, keepRight: left, b: top ? p.b : p.b - (nh - h0) } };
-  });
+  const topEdge = (e) => gesture(e, "t");
+  const moveBy = (e) => gesture(e, "move");
+  const rightEdge = (e) => gesture(e, "r");
+  const corner = (top, left) => (e) => gesture(e, (top ? "t" : "b") + (left ? "l" : "r"));
   const resetH = () => { setH(0); localStorage.removeItem(key); };
   const dock = () => { localStorage.removeItem(posKey); setPos(floatDefault ? floatDefault() : null); };
 
@@ -173,7 +180,7 @@ function FloatComposer({ place, targets }) {
   const send = (t) => {
     if (!window.liveSend) { window.toast("not connected"); return; }
     const name = cur.title || cur.name;
-    window.liveSend(cur.id, t).then((err) => window.toast(err ? "not sent to «" + name + "»: " + err : "sent to «" + name + "»"));
+    window.liveSend(cur.id, t).then((err) => window.toast(err ? "not sent to «" + name + "»: " + err : "sent to «" + name + "»", err ? 8000 : 2500));
   };
   const def = () => { const w = Math.min(560, Math.max(320, innerWidth * 0.36)); return { x: innerWidth - w - 24, b: 20, w }; };
   return (
