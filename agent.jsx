@@ -57,126 +57,7 @@ function actFromReply(base, text) {
 
 function getParam(k) { return new URLSearchParams(location.search).get(k); }
 
-/* ---- Obsidian-like markdown composer ---- */
-const TOOLS = [
-  { k: "h", label: "H", title: "heading", wrap: ["## ", ""], line: true },
-  { k: "b", label: "B", title: "bold", wrap: ["**", "**"], style: { fontWeight: 700 } },
-  { k: "i", label: "i", title: "italic", wrap: ["*", "*"], style: { fontStyle: "italic" } },
-  { k: "code", label: "</>", title: "code", wrap: ["`", "`"] },
-  { k: "quote", label: "“”", title: "quote", wrap: ["> ", ""], line: true },
-  { k: "ul", label: "•", title: "list", wrap: ["- ", ""], line: true },
-  { k: "link", label: "🔗", title: "link", wrap: ["[", "](url)"] },
-];
-
-/* ---- seamless terminal composer — no toolbar, blends into the transcript ---- */
-function Composer({ agentName, value, onChange, onSend, onEmptyEnter, pendingActive, onOptNav, onOptAccept, autoFocus, registerFocus, inline }) {
-  const ref = useRef(null);
-  const [tools, setTools] = useState(false);
-  const [caret, setCaret] = useState(0);
-  const grow = (el) => { if (!el) return; el.style.height = "0px"; el.style.height = Math.min(220, el.scrollHeight) + "px"; };
-  useEffect(() => { grow(ref.current); }, [value]);
-  useEffect(() => { if (autoFocus && ref.current) ref.current.focus(); }, [autoFocus]);
-  useEffect(() => { if (registerFocus) registerFocus((mode) => {
-    const el = ref.current; if (!el) return;
-    el.focus();
-    if (mode === "all") { el.select(); return; }
-    if (mode === "keep") return; // preserve the existing caret/selection
-    const n = el.value.length; try { el.setSelectionRange(n, n); } catch (e) {}
-  }); }, [registerFocus]);
-  const send = () => { const t = value.trim(); if (!t) return; onSend(t); onChange(""); };
-
-  // wrap the current selection in markdown (or prefix the line for block tokens)
-  const wrap = (before, after, line) => {
-    const ta = ref.current; if (!ta) return;
-    const s = ta.selectionStart, e = ta.selectionEnd, v = value;
-    let ns, caret;
-    if (line) {
-      const ls = v.lastIndexOf("\n", s - 1) + 1;
-      ns = v.slice(0, ls) + before + v.slice(ls);
-      caret = e + before.length;
-    } else {
-      ns = v.slice(0, s) + before + v.slice(s, e) + after + v.slice(e);
-      caret = s === e ? s + before.length : e + before.length + after.length;
-    }
-    onChange(ns);
-    requestAnimationFrame(() => { if (ta) { ta.focus(); ta.selectionStart = ta.selectionEnd = caret; setCaret(caret); } });
-  };
-
-  const FMT = [
-    { k: "B", t: "bold", mk: "bold", sc: "⌘B", f: () => wrap("**", "**") },
-    { k: "i", t: "italic", mk: "italic", sc: "⌘I", f: () => wrap("_", "_"), em: true },
-    { k: "</>", t: "code", mk: "code", sc: "⌘E", f: () => wrap("`", "`") },
-    { k: "•", t: "list", sc: "", f: () => wrap("- ", "", true) },
-    { k: "❝", t: "quote", sc: "", f: () => wrap("> ", "", true) },
-    { k: "H", t: "heading", sc: "", f: () => wrap("## ", "", true) },
-    { k: "↗", t: "link", sc: "⌘K", f: () => wrap("[", "](url)") },
-  ];
-
-  const onKey = (e) => {
-    if (pendingActive && !value.trim()) {
-      if (e.key === "ArrowDown") { e.preventDefault(); if (onOptNav) onOptNav(1); return; }
-      if (e.key === "ArrowUp") { e.preventDefault(); if (onOptNav) onOptNav(-1); return; }
-      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (onOptAccept) onOptAccept(); return; }
-    }
-    // empty composer (not the inline decide reply): Enter or ← exits to the board.
-    // judged on the live value, so SENDING a message (non-empty) never exits.
-    if (!inline && !value.trim() && ((e.key === "Enter" && !e.shiftKey) || e.key === "ArrowLeft")) {
-      e.preventDefault();
-      if (onEmptyEnter) onEmptyEnter();
-      return;
-    }
-    if (e.key === "Enter" && !e.shiftKey) {
-      if (!value.trim()) { return; }
-      e.preventDefault();
-      send(); return;
-    }
-    if (e.key === "Tab") { return; }
-    const mod = e.metaKey || e.ctrlKey;
-    if (!mod) return;
-    const k = e.key.toLowerCase();
-    if (k === "b") { e.preventDefault(); wrap("**", "**"); }
-    else if (k === "i") { e.preventDefault(); wrap("_", "_"); }
-    else if (k === "e") { e.preventDefault(); wrap("`", "`"); }
-    else if (k === "k") { e.preventDefault(); wrap("[", "](url)"); }
-  };
-
-  const has = !!value.trim();
-  const setC = (e) => setCaret(e.target.selectionStart);
-  if (inline) {
-    return React.createElement("div", { className: "reply-inline" },
-      React.createElement("textarea", {
-        ref, className: "gc-input", value, rows: 1, spellCheck: false,
-        placeholder: "Write your own response…",
-        onChange: (e) => onChange(e.target.value), onKeyDown: onKey,
-      }),
-      React.createElement("button", { className: "gc-send" + (has ? " ready" : ""), title: "send", disabled: !has, onClick: send },
-        React.createElement("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.4, strokeLinecap: "round", strokeLinejoin: "round" },
-          React.createElement("path", { d: "M12 19V5" }),
-          React.createElement("path", { d: "M6 11l6-6 6 6" })
-        )
-      )
-    );
-  }
-  return (
-    React.createElement("div", { className: "composer-stack" },
-      React.createElement("div", { className: "gpt-composer" },
-        React.createElement("span", { className: "gc-prompt", "aria-hidden": "true" }),
-        React.createElement("textarea", {
-          ref, className: "gc-input", value, rows: 1, spellCheck: false,
-          placeholder: "Message " + agentName + "…",
-          onChange: (e) => onChange(e.target.value), onKeyDown: onKey,
-          onSelect: setC, onClick: setC, onKeyUp: setC,
-        }),
-        React.createElement("button", { className: "gc-send" + (has ? " ready" : ""), title: "send", disabled: !has, onClick: send },
-          React.createElement("svg", { width: 17, height: 17, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.4, strokeLinecap: "round", strokeLinejoin: "round" },
-            React.createElement("path", { d: "M12 19V5" }),
-            React.createElement("path", { d: "M6 11l6-6 6 6" })
-          )
-        )
-      )
-    )
-  );
-}
+const Composer = window.Composer;
 
 function rLineClass(s) { const t = (s || "").trimStart(); return "rline " + (t[0] === "$" ? "tool" : t[0] === "✓" ? "ok" : t[0] === "✗" ? "bad" : t[0] === "+" ? "add" : (t[0] === "-" || t[0] === "−") ? "del" : "think"); }
 function txLineClass(s) { const t = (s || "").trimStart(); return "tx-rline " + (t[0] === "$" ? "tool" : t[0] === "✓" ? "ok" : t[0] === "✗" ? "bad" : t[0] === "+" ? "add" : (t[0] === "-" || t[0] === "−") ? "del" : "think"); }
@@ -501,7 +382,7 @@ function AgentDetail({ agentId, agent, onClose, docked }) {
     return () => { el.removeEventListener("wheel", onWheel); clearTimeout(idle); };
   }, [animateTo]);
   const blurComposer = () => {
-    const el = document.querySelector(".gpt-composer .gc-input");
+    const el = document.querySelector(".cmp:not(.cmp-inline) .cmp-input");
     if (el) el.blur();
   };
   const scrollLine = useCallback((dir) => {
@@ -789,7 +670,7 @@ function AgentDetail({ agentId, agent, onClose, docked }) {
               React.createElement("div", { className: "term-opt reply-row" + (selOpt === pending.options.length ? " sel" : "") },
                 React.createElement("span", { className: "term-chev" }, selOpt === pending.options.length ? "❯" : ""),
                 React.createElement("span", { className: "term-num" }, "✎"),
-                React.createElement(Composer, { agentName: base.title || base.name, value: draft, onChange: setDraft, onSend: send, onEmptyEnter: function () {}, inline: true,
+                React.createElement(Composer, { value: draft, onChange: setDraft, onSend: send, inline: true,
                   registerFocus: (fn) => { composerFocus.current = fn; } })
               )
             ),
@@ -834,7 +715,7 @@ function AgentDetail({ agentId, agent, onClose, docked }) {
         /* bottom: composer for free replies; hidden while a decision is inline in the stream */
         (pending && !acting)
           ? null
-          : React.createElement(Composer, { agentName: base.title || base.name, value: draft, onChange: setDraft, onSend: send, onEmptyEnter: docked ? () => {} : dismiss,
+          : React.createElement(Composer, { place: docked ? "dock" : "agent", value: draft, onChange: setDraft, onSend: send, onEmptyEnter: docked ? null : dismiss,
               autoFocus: !docked && !window.matchMedia("(max-width: 640px)").matches,
               registerFocus: (fn) => { composerFocus.current = fn; } })
       )

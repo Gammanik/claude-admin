@@ -172,3 +172,25 @@ func (st *Store) sessionFiles(id string) (cwd, transcript string, ok bool) {
 	}
 	return "", "", false
 }
+
+var errNotRunning = errors.New("not running")
+
+// stopSession interrupts a background session (`claude stop`; its conversation stays and a message resumes it).
+func stopSession(sessionID string) error {
+	cs, err := findCLISession(sessionID)
+	if err != nil {
+		return err
+	}
+	if cs != nil && cs.Kind != "background" && cs.PID != 0 {
+		return errors.New("this session is open in a terminal: stop it there")
+	}
+	if cs == nil || cs.Kind != "background" {
+		return errNotRunning
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if out, err := claudeCmd(ctx, "", "stop", cs.ID).CombinedOutput(); err != nil {
+		return errors.New("claude stop: " + strings.TrimSpace(err.Error()+" "+string(out)))
+	}
+	return nil
+}

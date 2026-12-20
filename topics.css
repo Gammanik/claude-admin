@@ -96,11 +96,7 @@ body.tp-resizing { user-select: none; cursor: col-resize; }
 .tpp-who:hover { color: var(--accent); }
 .tpp-user { margin: 4px 0; padding: 5px 9px; background: var(--card); border-radius: 6px; font: 12px/1.45 var(--mono); color: var(--text); white-space: pre-wrap; }
 .tpp-agent { margin: 4px 0; font-size: 12.5px; color: var(--text); }
-.tpp-comp { padding: 8px 16px 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
-.tpp-comp select { font: 11.5px var(--mono); background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; }
-.tpp-comp textarea { resize: none; font: 12.5px/1.45 var(--mono); background: var(--card); color: var(--text-bright); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; outline: none; }
-.tpp-comp textarea:focus { border-color: var(--accent); }
-.tpp-flash { font: 11px var(--mono); color: var(--text-dim); }
+.tpp-comp { padding: 8px 16px 4px; }
 
 .tpp-line .tp-st { white-space: nowrap; }
 .tpp-dim { overflow: hidden; text-overflow: ellipsis; max-width: 55%; }

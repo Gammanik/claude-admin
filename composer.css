@@ -1,0 +1,51 @@
+/* Composer — one message box everywhere (composer.jsx) */
+.cmp {
+  position: relative; flex: none; display: flex; flex-direction: column; gap: 6px;
+  margin: 0 0 16px; padding: 8px 8px 8px 12px;
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;
+  transition: border-color var(--dur);
+}
+.cmp:focus-within { border-color: var(--border-2); }
+.cmp-row { display: flex; align-items: flex-end; gap: 8px; }
+.cmp-input {
+  flex: 1; min-width: 0; min-height: 22px; background: none; border: none; outline: none; resize: none;
+  font: 13.5px/1.55 var(--mono); letter-spacing: -0.1px; color: var(--text-bright); padding: 2px 0;
+}
+.cmp-input::placeholder { color: var(--text-faint); }
+.cmp-send {
+  flex: none; width: 26px; height: 26px; display: grid; place-items: center; cursor: pointer;
+  background: none; border: none; border-radius: 6px; color: var(--text-faint); opacity: 0.55;
+  transition: opacity var(--dur), background var(--dur), color var(--dur), transform var(--dur);
+}
+.cmp-send.ready { color: var(--accent); opacity: 1; }
+.cmp-send.ready:hover { background: var(--panel-3); }
+.cmp-send.ready:active { transform: scale(0.9); }
+.cmp-send:disabled { cursor: default; }
+
+/* top edge: drag for height */
+.cmp-grip { position: absolute; left: 0; right: 0; top: -5px; height: 10px; cursor: ns-resize; touch-action: none; z-index: 1; }
+.cmp-grip::after {
+  content: ""; position: absolute; left: 50%; top: 3px; width: 34px; height: 3px; margin-left: -17px;
+  border-radius: 2px; background: var(--border-2); opacity: 0; transition: opacity var(--dur);
+}
+.cmp:hover .cmp-grip::after, .cmp.dragging .cmp-grip::after { opacity: 1; }
+.cmp.sized .cmp-grip::after { opacity: 0.5; }
+.cmp.dragging, .cmp.dragging * { user-select: none; }
+
+.cmp-to { display: flex; align-items: center; gap: 6px; font: 11px var(--mono); color: var(--text-faint); }
+.cmp-to select {
+  min-width: 0; max-width: 100%; font: 11.5px var(--mono); color: var(--text-dim); cursor: pointer;
+  background: none; border: none; outline: none; padding: 0;
+}
+.cmp-to select:hover { color: var(--text-bright); }
+.cmp-note { font: 11px var(--mono); color: var(--text-dim); }
+
+/* the inline reply row inside a decision */
+.cmp.cmp-inline { flex: 1; flex-direction: row; align-items: center; gap: 8px; min-width: 0; margin: 0; padding: 0; background: none; border: none; }
+.cmp-inline .cmp-input { font-size: 12.5px; line-height: 1.5; }
+.cmp-inline .cmp-send { width: 24px; height: 24px; }
+
+@media (max-width: 640px) {
+  .cmp { margin: 8px 0 14px; }
+  .cmp-input { font-size: 16px; }  /* 16px avoids iOS zoom-on-focus */
+}

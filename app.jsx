@@ -353,6 +353,10 @@ function App() {
         if (e.key === "Escape" && tag === "input") e.target.blur();
         return;
       }
+      if (window.isStopKey(e)) {
+        if (focusedId) { e.preventDefault(); window.stopOrRemove(agents.find((a) => a.id === focusedId), deleteAgent); }
+        return;
+      }
       switch (e.key) {
         case "j": case "ArrowDown": e.preventDefault(); moveFocus(0, 1); break;
         case "k": case "ArrowUp": e.preventDefault(); moveFocus(0, -1); break;
@@ -372,7 +376,7 @@ function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [moveFocus, focusedId, statusFilter, startAgentIn, columns, openId, openAgent, view]);
+  }, [moveFocus, focusedId, statusFilter, startAgentIn, columns, openId, openAgent, view, agents, deleteAgent]);
 
   /* ------- render ------- */
   return (

@@ -3,7 +3,7 @@
    served by the Go binary (`suparagent`). Opened as a plain file or
    without the API, the mock data from data.js stays in place.
 
-   exposes: window.LIVE (bool), window.liveSubscribe(cb(agents, data)), window.liveBoard(patch), window.liveTopics(topics, topicOf), window.liveSend(id, text) → error text or null
+   exposes: window.LIVE (bool), window.liveSubscribe(cb(agents, data)), window.liveBoard(patch), window.liveTopics(topics, topicOf), window.liveSend(id, text) / window.liveStop(id) → error text or null
    ============================================================ */
 (function () {
   /* ?as=<guest>: the owner reads a guest's board */
@@ -77,6 +77,15 @@
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: id, text: text }),
+    }).then((r) => r.ok ? null : r.text().then((t) => t.trim() || "HTTP " + r.status))
+      .catch((e) => "network: " + e.message);
+  };
+
+  window.liveStop = function (id) {
+    return fetch("/api/stop", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: id }),
     }).then((r) => r.ok ? null : r.text().then((t) => t.trim() || "HTTP " + r.status))
       .catch((e) => "network: " + e.message);
   };

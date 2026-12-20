@@ -355,21 +355,6 @@
 /* reply field as the last decision row */
 .pending-opt.reply-row { padding: 5px 7px 5px 11px; cursor: text; }
 .pending-opt.reply-row .kbd { align-self: center; }
-.reply-inline { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
-.reply-inline .gc-input {
-  flex: 1; min-width: 0; background: none; border: none; outline: none; resize: none;
-  font-family: var(--mono); font-size: 12.5px; color: var(--text-bright); line-height: 1.5;
-  letter-spacing: -0.1px; max-height: 90px; padding: 3px 0;
-}
-.reply-inline .gc-input::placeholder { color: var(--text-faint); }
-.reply-inline .gc-send {
-  flex: none; width: 24px; height: 24px; display: grid; place-items: center;
-  background: none; border: none; border-radius: 5px;
-  color: var(--text-faint); cursor: pointer; opacity: 0.55; transition: all var(--dur);
-}
-.reply-inline .gc-send.ready { background: none; color: var(--accent); opacity: 1; }
-.reply-inline .gc-send.ready:hover { background: var(--panel-3); }
-.reply-inline .gc-send:disabled { cursor: default; }
 .pending-hint { margin-top: 10px; font-size: 10.5px; color: var(--text-faint); }
 .pending-hint .k {
   display: inline-block; color: var(--text-dim); background: var(--panel-2);
@@ -694,3 +679,12 @@ button.pr-grp-n { font-family: inherit; }
 .zoom-badge { position: fixed; left: 14px; bottom: 14px; z-index: 60; font: 500 11px var(--mono); padding: 4px 10px;
   color: var(--text-dim); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-pill); cursor: pointer; }
 .zoom-badge:hover { color: var(--text-bright); border-color: var(--accent); }
+
+/* short notice at the bottom (ui.jsx toast) */
+.aa-toast {
+  position: fixed; left: 50%; bottom: 22px; z-index: 200; transform: translate(-50%, 8px);
+  max-width: min(560px, 90vw); padding: 7px 13px; border-radius: 8px;
+  font: 12px var(--mono); color: var(--text-bright); background: var(--panel-3); border: 1px solid var(--border-2);
+  opacity: 0; pointer-events: none; transition: opacity var(--dur), transform var(--dur);
+}
+.aa-toast.on { opacity: 1; transform: translate(-50%, 0); }

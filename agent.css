@@ -238,7 +238,6 @@
 .tr-body { padding: 12px 15px; }
 
 /* ---- ChatGPT-style composer ---- */
-.composer-stack { flex: none; margin: 0 0 18px; display: flex; flex-direction: column; gap: 7px; }
 .md-bar { display: flex; align-items: center; gap: 5px; padding: 1px 6px; }
 .md-btn {
   min-width: 28px; font-family: var(--mono); font-size: 12px; color: var(--text-dim); line-height: 1;
@@ -249,40 +248,6 @@
 .md-btn:hover { opacity: 1; color: var(--text-bright); background: var(--panel-3); border-color: var(--border-2); }
 .md-btn.on { opacity: 1; color: var(--accent); background: var(--accent-soft); border-color: var(--accent-dim); }
 .md-preview { min-width: 0; letter-spacing: -0.1px; }
-.gpt-composer {
-  flex: none; display: flex; align-items: flex-start; gap: 9px;
-  margin: 0; padding: 11px 4px 13px;
-  background: none; border: none; border-top: 1px solid var(--border);
-  border-radius: 0; box-shadow: none;
-  transition: border-color var(--dur);
-}
-.gpt-composer:focus-within { border-color: var(--border-2); }
-.gc-prompt { display: none; }
-.gc-plus, .gc-send {
-  flex: none; display: grid; place-items: center; cursor: pointer;
-  border: none; transition: opacity var(--dur), background var(--dur), color var(--dur), transform var(--dur);
-  font-family: var(--mono);
-}
-.gc-plus {
-  width: 32px; height: 32px; font-size: 20px; line-height: 0; padding-bottom: 2px;
-  color: var(--text); background: var(--panel-3); border-radius: 50%; opacity: 0.4;
-}
-.gc-plus:hover { opacity: 0.75; }
-.gc-input {
-  flex: 1; align-self: center; background: none; border: none; outline: none; resize: none;
-  font-family: var(--mono); font-size: 14px; color: var(--text-bright);
-  line-height: 1.6; letter-spacing: -0.1px; max-height: 200px; padding: 5px 4px;
-}
-.gc-input::placeholder { color: var(--text-faint); }
-.gc-send {
-  width: 26px; height: 26px; border-radius: 6px; align-self: center;
-  color: var(--text-faint); background: none; opacity: 0.55;
-}
-.gc-send.ready { color: var(--accent); opacity: 1; }
-.gc-send.ready:hover { background: var(--panel-3); }
-.gc-send:active.ready { transform: scale(0.9); }
-.gc-send:disabled { cursor: default; }
-
 /* typing caret on the streaming final message */
 .type-caret {
   display: inline-block; width: 7px; height: 1.02em; vertical-align: -2px;
@@ -315,10 +280,6 @@
   .thread { gap: 14px; padding: 16px 0 12px; }
   .tmsg { max-width: 92%; }
   .tmsg-body { font-size: 14px; padding: 11px 13px; }
-  .composer-stack { margin: 8px 0 14px; }
-  .gpt-composer { padding: 6px 6px 6px 8px; }
-  .gc-input { font-size: 16px; }            /* 16px avoids iOS zoom-on-focus */
-  .reply-inline .gc-input { font-size: 16px; }
   .decide-dock { padding: 10px 11px; }
   .pending-opt { padding: 11px 12px; }       /* easier to tap */
   .term-opt { padding: 9px 8px; }            /* terminal rows: bigger touch targets */

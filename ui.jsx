@@ -862,6 +862,35 @@ window.PRSummary = PRSummary;
 window.PR_STATUS = PR_STATUS;
 window.Avatar = Avatar;
 window.Battery = Battery;
+/* Ctrl+X / Delete on the selected agent: the first press stops it, a second within 3 s removes it from the board */
+const isStopKey = (e) => e.key === "Delete" || e.key === "Backspace" || ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === "KeyX");
+let armed = null;
+function stopOrRemove(a, onRemove) {
+  if (!a) return;
+  const name = a.title || a.name || "agent";
+  if (armed && armed.id === a.id && Date.now() - armed.at < 3000) {
+    armed = null;
+    onRemove(a.id);
+    toast("removed «" + name + "» from the board");
+    return;
+  }
+  armed = { id: a.id, at: Date.now() };
+  if (statusMeta(a).key !== "working" || !window.liveStop) { toast("again to remove «" + name + "»"); return; }
+  toast("stopping «" + name + "»…");
+  window.liveStop(a.id).then((err) => toast(err ? "not stopped: " + err : "stopped «" + name + "» · again to remove"));
+}
+let toastT = 0;
+function toast(text) {
+  let el = document.querySelector(".aa-toast");
+  if (!el) { el = document.createElement("div"); el.className = "aa-toast"; document.body.appendChild(el); }
+  el.textContent = text;
+  el.classList.add("on");
+  clearTimeout(toastT);
+  toastT = setTimeout(() => el.classList.remove("on"), 3000);
+}
+window.isStopKey = isStopKey;
+window.stopOrRemove = stopOrRemove;
+window.toast = toast;
 window.fmtAgo = fmtAgo;
 window.fmtAgoLong = fmtAgoLong;
 window.GitIcon = GitIcon;

@@ -633,6 +633,44 @@ func (sp *space) routes(files http.Handler) *http.ServeMux {
 		}
 		writeJSON(w, map[string]bool{"ok": true})
 	})
+	mux.HandleFunc("/api/stop", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			http.Error(w, "POST application/json only", 405)
+			return
+		}
+		if o := r.Header.Get("Origin"); o != "" {
+			if u, err := url.Parse(o); err != nil || u.Host != r.Host {
+				http.Error(w, "cross-origin", 403)
+				return
+			}
+		}
+		var in struct {
+			ID string `json:"id"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil || in.ID == "" {
+			http.Error(w, "bad request", 400)
+			return
+		}
+		if sp.guest != nil {
+			http.Error(w, "not for guests", 403)
+			return
+		}
+		if _, _, ok := sp.st.sessionFiles(in.ID); !ok {
+			http.Error(w, "unknown session", 404)
+			return
+		}
+		if err := stopSession(in.ID); err != nil {
+			code := 500
+			if errors.Is(err, errNotRunning) {
+				code = 409
+			} else if strings.Contains(err.Error(), "terminal") {
+				code = 409
+			}
+			http.Error(w, err.Error(), code)
+			return
+		}
+		writeJSON(w, map[string]bool{"ok": true})
+	})
 	mux.Handle("/", files)
 	return mux
 }

@@ -41,10 +41,8 @@ function TopicPanel({ topic, list, onPick }) {
   const sorted = list.slice().sort((a, b) => (RANK[kind(a)] ?? 9) - (RANK[kind(b)] ?? 9) || a.secAgo - b.secAgo);
   const target = (to && sorted.find((a) => a.id === to)) || sorted[0];
   const MD = window.MD;
-  const send = () => {
-    const t = draft.trim();
+  const send = (t) => {
     if (!t || !target) return;
-    setDraft("");
     if (!window.liveSend) { setNote("not connected"); return; }
     window.liveSend(target.id, t).then((err) => setNote(err ? "not sent: " + err : "sent to " + (target.title || target.name)));
   };
@@ -80,17 +78,12 @@ function TopicPanel({ topic, list, onPick }) {
           })}
         </div>
       </div>
-      <div className="tpp-comp">
-        {sorted.length > 1 && (
-          <select value={target ? target.id : ""} onChange={(e) => setTo(e.target.value)}>
-            {sorted.map((a) => <option key={a.id} value={a.id}>to: {a.title}</option>)}
-          </select>
-        )}
-        <textarea rows={2} value={draft} placeholder={target ? "Message " + (target.title || "agent") + "…" : "no agent"}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } e.stopPropagation(); }} />
-        {note && <span className="tpp-flash">{note}</span>}
-      </div>
+      {target && (
+        <div className="tpp-comp" onKeyDown={(e) => e.stopPropagation()}>
+          <window.Composer place="topic" value={draft} onChange={setDraft} onSend={send}
+            targets={sorted} target={target.id} onTarget={setTo} note={note} />
+        </div>
+      )}
     </div>
   );
 }
@@ -228,6 +221,11 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
     const t = e.target, tag = (t.tagName || "").toLowerCase();
     if (tag === "textarea" || tag === "input" || t.isContentEditable) {
       if (e.key === "Escape" && t.closest && t.closest(".tp-side")) { e.preventDefault(); t.blur(); }
+      return;
+    }
+    if (window.isStopKey(e) && cur && cur[0] === "a") {
+      e.preventDefault();
+      window.stopOrRemove(agents.find((a) => a.id === cur.slice(2)), (id) => window.liveBoard && window.liveBoard({ id, hidden: true }));
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey || !rows.length) return;
