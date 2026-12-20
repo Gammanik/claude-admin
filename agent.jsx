@@ -307,7 +307,10 @@ function AgentDetail({ agentId, agent, onClose, docked }) {
   const base = agent || seed.find((a) => a.id === id) || seed[0];
 
   const [theme, setTheme] = useState(() => localStorage.getItem("aa.theme") || "dark");
-  useEffect(() => { document.documentElement.setAttribute("data-theme", theme); localStorage.setItem("aa.theme", theme); }, [theme]);
+  useEffect(() => {
+    if (onClose) return; // inside the board the app owns the theme; only the standalone agent page sets it
+    document.documentElement.setAttribute("data-theme", theme); localStorage.setItem("aa.theme", theme);
+  }, [theme]);
 
   // build the lead-up thread from the agent's real task + reasoning; the
   // concluding agent message becomes the streaming "tail".
@@ -732,7 +735,7 @@ function AgentDetail({ agentId, agent, onClose, docked }) {
         ),
         React.createElement(Battery, { ctx: base.ctx }),
         !docked && React.createElement("button", { className: "mini-toggle", title: "theme — click to cycle: dark / light / beige",
-          onClick: () => setTheme((t) => t === "dark" ? "light" : t === "light" ? "beige" : "dark") }, theme)
+          onClick: () => setTheme((t) => { const l = ["dark", "light", "beige"]; return l[(l.indexOf(t) + 1) % l.length]; }) }, theme)
       ),
 
       /* conversation */

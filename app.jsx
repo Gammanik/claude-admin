@@ -386,7 +386,7 @@ function App() {
           else setFocusedId(null);
           break;
         case "n": e.preventDefault(); startAgentIn(columns[0] ? columns[0].id : "backlog"); break;
-        case "t": e.preventDefault(); setTheme((t) => t === "dark" ? "light" : t === "light" ? "beige" : "dark"); break;
+        case "t": e.preventDefault(); setTheme((t) => window.THEMES[(window.THEMES.indexOf(t) + 1) % window.THEMES.length]); break;
         default: break;
       }
     };
@@ -397,7 +397,7 @@ function App() {
   /* ------- render ------- */
   return (
     <div className="app" onClick={() => { setFocusedId(null); }}>
-      {view === "board" && window.ViewSwitch && React.createElement(window.ViewSwitch, { view, onSwitch: switchView })}
+      {view === "board" && window.ViewSwitch && React.createElement(window.ViewSwitch, { view, onSwitch: switchView, theme, onTheme: setTheme })}
       {/* ============ BOARD ============ */}
       {view === "board" ? (
       <div className="board-wrap" ref={boardRef} onClick={(e) => e.stopPropagation()}>
@@ -488,7 +488,7 @@ function App() {
           <button className="add-col" onClick={addCol}>+ add column</button>
         </div>
       </div>
-      ) : TopicsView ? React.createElement(TopicsView, { agents, now, view, onSwitch: switchView }) : null}
+      ) : TopicsView ? React.createElement(TopicsView, { agents, now, view, onSwitch: switchView, theme, onTheme: setTheme }) : null}
 
       {statusFilter && (
         <button className="filter-clear" onClick={() => setStatusFilter(null)}>

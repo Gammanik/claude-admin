@@ -4,6 +4,10 @@
 .view-switch button { font: 500 11.5px var(--mono); padding: 4px 12px; border: 0; border-radius: var(--r-pill);
   background: none; color: var(--text-dim); cursor: pointer; }
 .view-switch button.on { background: var(--blue-soft); color: var(--text-bright); }
+.theme-pick { display: flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; margin-left: 2px; border-left: 1px solid var(--border); }
+.view-switch .sw { width: 14px; height: 14px; padding: 0; border-radius: 50%; border: 1px solid var(--border-3); cursor: pointer; }
+.view-switch .sw-dark { background: #191919; } .view-switch .sw-light { background: #ffffff; } .view-switch .sw-beige { background: #efe6d2; }
+.view-switch .sw.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--accent); }
 
 .topics-wrap { position: absolute; inset: 0; display: flex; }
 .topics { --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;

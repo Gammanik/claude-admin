@@ -11,11 +11,16 @@ const uid = () => "t" + Math.random().toString(36).slice(2, 9);
 const SIDE_KEY = "aa.sidePct";
 const SHOW_KEY = "aa.sideShown";
 
-function ViewSwitch({ view, onSwitch }) {
+const THEMES = ["dark", "light", "beige"];
+
+function ViewSwitch({ view, onSwitch, theme, onTheme }) {
   return (
     <div className="view-switch" onClick={(e) => e.stopPropagation()}>
       <button className={view === "board" ? "on" : ""} onClick={() => onSwitch("board")}>Board</button>
       <button className={view === "topics" ? "on" : ""} onClick={() => onSwitch("topics")}>Topics</button>
+      {onTheme && <span className="theme-pick">{THEMES.map((t) => (
+        <button key={t} className={"sw sw-" + t + (theme === t ? " on" : "")} title={t + " theme (t cycles)"} onClick={() => onTheme(t)} />
+      ))}</span>}
     </div>
   );
 }
@@ -83,7 +88,7 @@ function TopicPanel({ topic, list, onPick }) {
   );
 }
 
-function TopicsView({ agents, now, view, onSwitch }) {
+function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
   const [topics, setTopics] = useState(window.SEED_TOPICS || []);
   const [of, setOf] = useState(window.SEED_TOPICOF || {});
   const [sel, setSel] = useState(() => new Set());
@@ -214,6 +219,7 @@ function TopicsView({ agents, now, view, onSwitch }) {
     } else if (e.key === "Enter" && r) {
       e.preventDefault(); newSub(r.key); return;
     } else if (e.key === "p") { e.preventDefault(); setShown((v) => !v); return; }
+    else if (e.key === "t" && onTheme) { e.preventDefault(); onTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]); return; }
     else return;
     e.preventDefault();
     if (next) {
@@ -305,7 +311,7 @@ function TopicsView({ agents, now, view, onSwitch }) {
         <div className="topics-in" onClick={(e) => e.stopPropagation()}>
           <div className="tp-top">
             <h1>Topics</h1>
-            <ViewSwitch view={view} onSwitch={onSwitch} inline />
+            <ViewSwitch view={view} onSwitch={onSwitch} theme={theme} onTheme={onTheme} />
             <button className="tp-add toggle" title="show / hide the agent panel (p)" onClick={() => setShown((v) => !v)}>{shown ? "hide panel" : "show panel"}</button>
             <button className="tp-add" onClick={() => addTopic("")}>+ topic</button>
             {ungrouped.some((a) => a.repo) && <button className="tp-add" title="put ungrouped agents into topics named after their repo" onClick={groupByRepo}>group by repo</button>}
@@ -346,5 +352,6 @@ function TopicsView({ agents, now, view, onSwitch }) {
 }
 
 window.ViewSwitch = ViewSwitch;
+window.THEMES = THEMES;
 window.TopicsView = TopicsView;
 })();
