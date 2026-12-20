@@ -674,7 +674,7 @@
 .mr-count { font: inherit; cursor: pointer; border: 0; }
 button.pr-grp-n { font-family: inherit; }
 .mr-count:hover, .mr-count.pinned { color: var(--text-bright); }
-.mr-pop {
+.mr-pop, .pr-sum-pop {
   z-index: 90; padding: 6px; display: flex; flex-direction: column; gap: 1px; max-height: 60vh; overflow-y: auto;
   background: var(--bg-raised, var(--panel)); border: 1px solid var(--border-2); border-radius: 10px;
   box-shadow: var(--shadow-modal, var(--shadow)); font-family: var(--mono);

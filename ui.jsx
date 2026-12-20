@@ -343,25 +343,27 @@ function PRSummary({ prs }) {
         onMouseEnter: hp.cancelClose, onMouseLeave: hp.scheduleClose,
         onMouseDown: (e) => e.stopPropagation(),
         style: (function () {
-        const W = 268; const left = Math.max(12, Math.min(hp.pos.left, window.innerWidth - W - 12));
+        const W = Math.min(380, window.innerWidth - 24); const left = Math.max(12, Math.min(hp.pos.left, window.innerWidth - W - 12));
         const flip = hp.pos.top > window.innerHeight - 180;
         const s = { position: "fixed", left: left + "px", width: W + "px" };
         if (flip) s.bottom = (window.innerHeight - hp.pos.anchorTop + 7) + "px"; else s.top = hp.pos.top + "px";
         return s;
       })() },
-        prs.map((pr, i) => {
-          const st = PR_STATUS[pr.status] || PR_STATUS.open;
-          return React.createElement("a", {
-            key: i, className: "pr-sum-row", href: ghPrUrl(pr), target: "_blank", rel: "noopener noreferrer",
-            onClick: (e) => e.stopPropagation(),
-          },
-            React.createElement("span", { className: "pr-sum-id" }, pr.repo, " ", React.createElement("span", { className: "pr-num " + st.cls }, "#" + pr.num)),
-            pr.env && React.createElement("span", { className: "pr-env" }, pr.env),
-            React.createElement("span", { className: "pr-sum-state " + st.cls }, st.label)
-          );
-        })
+        prs.map((pr, i) => React.createElement(MRRow, { key: i, pr }))
       ),
       document.body)
+  );
+}
+
+/* one PR in a list: state, title, then number, repo, agent and when it last changed */
+function MRRow({ pr, who }) {
+  const st = PR_STATUS[pr.status] || PR_STATUS.open, w = who && who(pr);
+  return React.createElement("a", { className: "mr-row", href: ghPrUrl(pr), target: "_blank", rel: "noopener noreferrer", onClick: (e) => e.stopPropagation() },
+    React.createElement("span", { className: "mr-state " + st.cls }, st.label),
+    React.createElement("span", { className: "mr-main" },
+      React.createElement("span", { className: "mr-title" }, prTitle(pr) || pr.repo),
+      React.createElement("span", { className: "mr-sub" }, "#" + pr.num + " · " + pr.repo + (w ? " · " + w : "") + (pr.updatedSec != null ? " · updated " + fmtAgo(pr.updatedSec) + " ago" : ""))
+    )
   );
 }
 
@@ -388,16 +390,7 @@ function MRList({ prs, label, className, who }) {
           if (flip) s.bottom = (window.innerHeight - hp.pos.anchorTop + 7) + "px"; else s.top = hp.pos.top + "px";
           return s;
         })() },
-        list.map((pr) => {
-          const st = PR_STATUS[pr.status] || PR_STATUS.open;
-          return React.createElement("a", { key: pr.id, className: "mr-row", href: ghPrUrl(pr), target: "_blank", rel: "noopener noreferrer" },
-            React.createElement("span", { className: "mr-state " + st.cls }, st.label),
-            React.createElement("span", { className: "mr-main" },
-              React.createElement("span", { className: "mr-title" }, prTitle(pr) || pr.repo),
-              React.createElement("span", { className: "mr-sub" }, pr.repo + " #" + pr.num + (who && who(pr) ? " · " + who(pr) : "") + (pr.updatedSec != null ? " · " + fmtAgo(pr.updatedSec) : ""))
-            )
-          );
-        })
+        list.map((pr) => React.createElement(MRRow, { key: pr.id, pr, who }))
       ),
       document.body)
   );
