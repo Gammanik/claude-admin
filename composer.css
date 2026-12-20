@@ -50,24 +50,21 @@
   .cmp-input { font-size: 16px; }  /* 16px avoids iOS zoom-on-focus */
 }
 
-/* FloatComposer: the box as its own window */
-.cmp-float {
-  position: fixed; z-index: 60; display: flex; flex-direction: column;
-  background: var(--panel-2); border: 1px solid var(--border-2); border-radius: 12px;
-  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.35);
-}
-.cmp-float .cmp { margin: 0; border: none; background: none; border-radius: 0 0 12px 12px; }
+/* FloatComposer: a movable box that floats from the start; the bar on top names the agent */
 .cmp-bar {
-  display: flex; align-items: center; gap: 7px; min-width: 0; padding: 6px 12px 0;
+  display: flex; align-items: center; gap: 7px; min-width: 0; padding: 1px 0 0;
   font: 11px var(--mono); color: var(--text-faint); cursor: grab; touch-action: none; user-select: none;
 }
 .cmp-bar b { font-weight: 500; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmp-bar select { min-width: 0; max-width: 100%; font: 11.5px var(--mono); color: var(--text-dim); background: none; border: none; outline: none; padding: 0; cursor: pointer; }
 .cmp-bar select:hover { color: var(--text-bright); }
-.cmp-dots { flex: none; width: 10px; height: 10px; opacity: 0.5;
-  background: radial-gradient(circle, var(--text-faint) 1px, transparent 1.3px) 0 0 / 5px 5px; }
-.cmp-float:hover .cmp-dots { opacity: 1; }
-.cmp-w { position: absolute; top: 8px; bottom: 8px; right: -5px; width: 10px; cursor: ew-resize; touch-action: none; }
+.cmp-w { position: absolute; top: 12px; bottom: 12px; right: -5px; width: 10px; cursor: ew-resize; touch-action: none; z-index: 2; }
+/* corners: width and height at once */
+.cmp-c { position: absolute; width: 14px; height: 14px; touch-action: none; z-index: 3; }
+.cmp-c.tl { left: -5px; top: -5px; cursor: nwse-resize; }
+.cmp-c.tr { right: -5px; top: -5px; cursor: nesw-resize; }
+.cmp-c.bl { left: -5px; bottom: -5px; cursor: nesw-resize; }
+.cmp-c.br { right: -5px; bottom: -5px; cursor: nwse-resize; }
 body.cmp-moving, body.cmp-moving * { user-select: none; cursor: grabbing; }
 
 /* movable box: dots in the corner; once moved it floats where it was dropped */
