@@ -82,7 +82,6 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
   const [editing, setEditing] = useState(null);
   const [name, setName] = useState("");
   const [cur, setCur] = useState(null);          // "t:<id>" | "a:<id>"
-  const [to, setTo] = useState(null);
   const [shown, setShown] = useState(() => { try { return localStorage.getItem(SHOW_KEY) !== "0"; } catch (e) { return true; } });
   /* on a phone the chat doesn't fit beside the list: a tapped agent opens it full screen */
   const [phone, setPhone] = useState(() => window.matchMedia("(max-width: 640px)").matches);
@@ -355,7 +354,7 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
           </div>
         </>
       )}
-      {!phone && window.FloatComposer && <window.FloatComposer place="topics" targets={composeTargets(cur, agents, subtree)} target={to} onTarget={setTo} />}
+      {!phone && window.FloatComposer && <window.FloatComposer place="topics" targets={composeTargets(cur, agents, subtree)} />}
     </div>
   );
 }

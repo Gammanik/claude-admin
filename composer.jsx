@@ -2,9 +2,10 @@
    Composer — the one message box: agent page, topic window, inline decision reply.
    Grows with the text up to its height; the top edge drags the height
    (remembered per place in localStorage), a double click on it goes back to auto.
-   movable: the dots (or the header) carry it anywhere on screen; once floating, the right edge
+   movable: the dots carry it anywhere on screen; once floating, the right edge
    sets the width and each corner width and height at once; double click on the dots puts it back.
-   FloatComposer — a movable box that floats from the start, with the agent it writes to on top.
+   No labels inside the box; a click anywhere in it puts the caret in the text.
+   FloatComposer — a movable box that floats from the start; errors go to a toast.
    exports: window.Composer, window.FloatComposer
    ============================================================ */
 (function () {
@@ -13,7 +14,7 @@ const { useState, useEffect, useRef } = React;
 const MIN = 38, AUTO_MAX = 220;
 const maxH = () => Math.max(MIN, innerHeight * 0.7);
 
-function Composer({ movable, floatDefault, header, onBox, value, onChange, onSend, onEmptyEnter, pendingActive, onOptNav, onOptAccept, autoFocus, registerFocus, inline, place, note }) {
+function Composer({ movable, floatDefault, onBox, value, onChange, onSend, onEmptyEnter, pendingActive, onOptNav, onOptAccept, autoFocus, registerFocus, inline, place }) {
   const ref = useRef(null);
   const key = "aa.composerH." + (place || "agent");
   const [h, setH] = useState(() => +localStorage.getItem(key) || 0);
@@ -81,7 +82,7 @@ function Composer({ movable, floatDefault, header, onBox, value, onChange, onSen
     if (!movable) return null;
     try { return JSON.parse(localStorage.getItem(posKey)) || (floatDefault ? floatDefault() : null); } catch (e) { return null; }
   });
-  useEffect(() => { if (onBox && boxRef.current) onBox(boxRef.current); }, [pos, h, !!note]);
+  useEffect(() => { if (onBox && boxRef.current) onBox(boxRef.current); }, [pos, h]);
 
   /* one gesture for every handle: dx/dy of the pointer → new placement and height */
   const gesture = (e, f) => {
@@ -138,7 +139,8 @@ function Composer({ movable, floatDefault, header, onBox, value, onChange, onSen
 
   return (
     <div ref={boxRef} className={"cmp" + (drag ? " dragging" : "") + (h ? " sized" : "") + (movable ? " movable" : "") + (pos ? " floating" : "")}
-      style={pos ? { left: pos.x, bottom: pos.b, width: pos.w } : null}>
+      style={pos ? { left: pos.x, bottom: pos.b, width: pos.w } : null}
+      onMouseDown={(e) => { if (e.target === e.currentTarget || e.target.classList.contains("cmp-row")) { e.preventDefault(); ref.current && ref.current.focus(); } }}>
       <div className="cmp-grip" onPointerDown={topEdge} onDoubleClick={resetH} title="drag to resize · double click: auto height" />
       {movable && <span className="cmp-move" onPointerDown={moveBy} onDoubleClick={dock} title={pos ? "drag to move · double click: back in place" : "drag to move anywhere"} />}
       {pos && <>
@@ -148,19 +150,15 @@ function Composer({ movable, floatDefault, header, onBox, value, onChange, onSen
         <div className="cmp-c bl" onPointerDown={corner(false, true)} />
         <div className="cmp-c br" onPointerDown={corner(false, false)} />
       </>}
-      {header && <div className="cmp-bar" onPointerDown={moveBy} onDoubleClick={dock} title="drag to move · double click: back in place">{header}</div>}
       <div className="cmp-row">{input}{sendBtn}</div>
-      {note && <div className="cmp-note">{note}</div>}
     </div>
   );
 }
 
 /* a floating box in the bottom-right corner; pages under it keep room at their bottom (--cmp-float-h) */
-function FloatComposer({ place, targets, target, onTarget }) {
+function FloatComposer({ place, targets }) {
   const [drafts, setDrafts] = useState({});
-  const [note, setNote] = useState("");
-  const cur = targets.find((a) => a.id === target) || targets[0];
-  useEffect(() => { setNote(""); }, [cur && cur.id]);
+  const cur = targets[0];
   const ro = useRef(null);
   const root = document.documentElement;
   const onBox = (el) => {
@@ -173,20 +171,15 @@ function FloatComposer({ place, targets, target, onTarget }) {
 
   if (!cur) return null;
   const send = (t) => {
-    if (!window.liveSend) { setNote("not connected"); return; }
-    setNote("sending…");
-    window.liveSend(cur.id, t).then((err) => setNote(err ? "not sent: " + err : "sent"));
+    if (!window.liveSend) { window.toast("not connected"); return; }
+    const name = cur.title || cur.name;
+    window.liveSend(cur.id, t).then((err) => window.toast(err ? "not sent to «" + name + "»: " + err : "sent to «" + name + "»"));
   };
   const def = () => { const w = Math.min(560, Math.max(320, innerWidth * 0.36)); return { x: innerWidth - w - 24, b: 20, w }; };
-  const header = targets.length > 1
-    ? <select value={cur.id} onChange={(e) => onTarget(e.target.value)}>
-        {targets.map((a) => <option key={a.id} value={a.id}>{a.title || a.name}</option>)}
-      </select>
-    : <b>{cur.title || cur.name}</b>;
   return (
     <div className="cmp-float" onKeyDown={(e) => e.stopPropagation()}>
-      <Composer place={place} movable floatDefault={def} header={header} onBox={onBox}
-        value={drafts[cur.id] || ""} onChange={(v) => setDrafts((d) => ({ ...d, [cur.id]: v }))} onSend={send} note={note} />
+      <Composer place={place} movable floatDefault={def} onBox={onBox}
+        value={drafts[cur.id] || ""} onChange={(v) => setDrafts((d) => ({ ...d, [cur.id]: v }))} onSend={send} />
     </div>
   );
 }
