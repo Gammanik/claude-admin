@@ -19,7 +19,6 @@
 [data-theme="dark"] {
   color-scheme: dark;
   --bg:           #191919;
-  --bg-grad:      #191919;
   --panel:        #202020;
   --panel-2:      #252525;
   --panel-3:      #2c2c2c;
@@ -47,7 +46,7 @@
   --done:         #9b9b9b;
   --scrim:        rgba(0,0,0,0.55);
   --shadow:       0 8px 28px -8px rgba(0,0,0,0.7);
-  --grid:         rgba(255,255,255,0.012);
+  --grid:         transparent;
   --user-bar:     #23272e;
   --user-bar-fg:  #eef3f8;
 }
@@ -56,7 +55,6 @@
 [data-theme="light"] {
   color-scheme: light;
   --bg:           #ffffff;
-  --bg-grad:      #ffffff;
   --panel:        #ffffff;
   --panel-2:      #f7f7f5;
   --panel-3:      #efefed;
@@ -93,7 +91,6 @@
 [data-theme="beige"] {
   color-scheme: light;
   --bg:           #efe6d2;
-  --bg-grad:      #e8dec6;
   --panel:        #f6efde;
   --panel-2:      #ece2cb;
   --panel-3:      #e2d6ba;
@@ -138,8 +135,7 @@ html, body {
 
 body {
   font-family: var(--mono);
-  background:
-    linear-gradient(180deg, var(--bg) 0%, var(--bg-grad) 100%);
+  background: var(--bg);
   color: var(--text);
   font-size: 13px;
   line-height: 1.5;

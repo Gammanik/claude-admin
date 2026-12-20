@@ -3,7 +3,7 @@
    (theme.css + cards.css provide tokens, status pills, pending, battery)
    ============================================================ */
 
-.page { height: 100%; display: flex; flex-direction: column; position: relative; z-index: 1; will-change: transform, opacity, clip-path; background: linear-gradient(180deg, var(--bg) 0%, var(--bg-grad) 100%); }
+.page { height: 100%; display: flex; flex-direction: column; position: relative; z-index: 1; will-change: transform, opacity, clip-path; background: var(--bg); }
 /* when rendered as an in-page overlay over the board (no page navigation) */
 .page-overlay { position: fixed; inset: 0; z-index: 80; }
 
