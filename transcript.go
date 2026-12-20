@@ -320,8 +320,8 @@ func (s *Session) handleUser(raw json.RawMessage) {
 	}
 }
 
-func (s *Session) userText(t string) {
-	t = strings.TrimSpace(t)
+func (s *Session) userText(raw string) {
+	t := strings.TrimSpace(raw)
 	if t == "" || strings.HasPrefix(t, "<") { // slash-command wrappers, reminders, local command output
 		return
 	}
@@ -329,7 +329,7 @@ func (s *Session) userText(t string) {
 		s.FirstPrompt = t
 	}
 	s.Turns++
-	s.pushChat("user", t)
+	s.pushChat("user", strings.Trim(raw, "\r\n")) // spaces and blank lines as typed
 	s.LastKind, s.LastToolError, s.LastToolUse = "user", false, false
 }
 

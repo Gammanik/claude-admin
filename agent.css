@@ -142,7 +142,7 @@
 }
 .tx-user:first-child { margin-top: auto; }
 .tx-user .tx-caret::before { content: ">"; color: var(--text-dim); }
-.tx-user .tx-user-text { min-width: 0; }
+.tx-user .tx-user-text { min-width: 0; white-space: pre-wrap; }
 
 /* sticky section header — shows the user message heading the visible region; updates on scroll */
 .thread-sticky {

@@ -57,19 +57,19 @@
 body.cmp-moving, body.cmp-moving * { user-select: none; cursor: grabbing; }
 
 /* movable box: dots in the corner; once moved it floats where it was dropped */
-.cmp.movable { padding-left: 22px; }
+.cmp.movable { padding-left: 20px; }
 .cmp-move {
-  /* = the caret block: 1ch × the font's height (1.32em), centred on the first line like the caret */
-  position: absolute; left: 7px; font: 13.5px var(--mono); width: 1ch; height: 1.32em; top: calc(10px + (1.55em - 1.32em) / 2);
+  /* small: 6 × 11 px, centred on the first line */
+  position: absolute; left: 8px; width: 6px; height: 11px; top: calc(10px + (20.9px - 11px) / 2);
   cursor: grab; touch-action: none; opacity: 0.35;
   --d: var(--text-faint);
   background:  /* six dots spanning the box: its corners and the middle of its sides */
-    radial-gradient(circle at 1.2px 1.2px, var(--d) 1.1px, transparent 1.5px),
-    radial-gradient(circle at calc(100% - 1.2px) 1.2px, var(--d) 1.1px, transparent 1.5px),
-    radial-gradient(circle at 1.2px 50%, var(--d) 1.1px, transparent 1.5px),
-    radial-gradient(circle at calc(100% - 1.2px) 50%, var(--d) 1.1px, transparent 1.5px),
-    radial-gradient(circle at 1.2px calc(100% - 1.2px), var(--d) 1.1px, transparent 1.5px),
-    radial-gradient(circle at calc(100% - 1.2px) calc(100% - 1.2px), var(--d) 1.1px, transparent 1.5px);
+    radial-gradient(circle at 1px 1px, var(--d) 0.85px, transparent 1.2px),
+    radial-gradient(circle at calc(100% - 1px) 1px, var(--d) 0.85px, transparent 1.2px),
+    radial-gradient(circle at 1px 50%, var(--d) 0.85px, transparent 1.2px),
+    radial-gradient(circle at calc(100% - 1px) 50%, var(--d) 0.85px, transparent 1.2px),
+    radial-gradient(circle at 1px calc(100% - 1px), var(--d) 0.85px, transparent 1.2px),
+    radial-gradient(circle at calc(100% - 1px) calc(100% - 1px), var(--d) 0.85px, transparent 1.2px);
   transition: opacity var(--dur);
 }
 .cmp.movable:hover .cmp-move, .cmp.floating .cmp-move { opacity: 1; }

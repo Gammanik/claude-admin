@@ -5,7 +5,8 @@
    movable: the dots carry it anywhere on screen; once floating, the right edge
    sets the width and each corner width and height at once; double click on the dots puts it back.
    Dropped at the bottom of the screen it sticks there full width with a "> " prompt, like the
-   Claude Code CLI input; dragging the dots up lets it float again.
+   Claude Code CLI input: no handles, it grows upward with its lines and the pages above move with it;
+   dragging the dots up lets it float again.
    No labels inside the box; a click anywhere in it puts the caret in the text.
    FloatComposer — a movable box that floats from the start; errors go to a toast.
    exports: window.Composer, window.FloatComposer
@@ -21,13 +22,13 @@ function Composer({ movable, floatDefault, value, onChange, onSend, onEmptyEnter
   const [h, setH] = useState(() => +localStorage.getItem(key) || 0);
   const [drag, setDrag] = useState(false);
 
+  const stuckRef = useRef(false);
   const fit = () => {
     const el = ref.current; if (!el) return;
-    if (h) { el.style.height = h + "px"; return; }
+    if (h && !stuckRef.current) { el.style.height = h + "px"; return; }
     el.style.height = "0px";
-    el.style.height = Math.min(inline ? 90 : AUTO_MAX, el.scrollHeight) + "px";
+    el.style.height = Math.min(inline ? 90 : stuckRef.current ? innerHeight * 0.5 : AUTO_MAX, el.scrollHeight) + "px";
   };
-  useEffect(fit, [value, h]);
   useEffect(() => { if (autoFocus && ref.current) ref.current.focus(); }, [autoFocus]);
   useEffect(() => { if (registerFocus) registerFocus((mode) => {
     const el = ref.current; if (!el) return;
@@ -37,7 +38,7 @@ function Composer({ movable, floatDefault, value, onChange, onSend, onEmptyEnter
     const n = el.value.length; try { el.setSelectionRange(n, n); } catch (e) {}
   }); }, [registerFocus]);
 
-  const send = () => { const t = value.trim(); if (!t) return; onSend(t); onChange(""); };
+  const send = () => { if (!value.trim()) return; onSend(value); onChange(""); }; // sent as typed: spaces and blank lines stay
 
   const wrap = (before, after, line) => {
     const ta = ref.current; if (!ta) return;
@@ -88,12 +89,20 @@ function Composer({ movable, floatDefault, value, onChange, onSend, onEmptyEnter
   useEffect(() => {
     const el = boxRef.current, root = document.documentElement;
     if (!pos || !el) return;
-    const put = () => root.style.setProperty("--cmp-float-h", Math.round(innerHeight - el.getBoundingClientRect().top + 12) + "px");
+    /* the scrolled pages under it move with it: what was at their bottom stays in view, like a terminal */
+    const put = () => {
+      const pages = [...document.querySelectorAll(".tp-side .tpp-scroll, .tp-side .thread, .page:not(.page-docked) .thread, .topics")];
+      const gap = pages.map((p) => p.scrollHeight - p.clientHeight - p.scrollTop);
+      root.style.setProperty("--cmp-float-h", Math.round(innerHeight - el.getBoundingClientRect().top + 12) + "px");
+      pages.forEach((p, i) => { if (gap[i] < 40) p.scrollTop = p.scrollHeight; });
+    };
     put();
     const ro = new ResizeObserver(put); ro.observe(el);
     return () => { ro.disconnect(); root.style.removeProperty("--cmp-float-h"); };
   }, [pos, h]);
-  const stuck = pos && pos.dock;
+  const stuck = !!(pos && pos.dock);
+  stuckRef.current = stuck;
+  useEffect(fit, [value, h, stuck]);
 
   /* one gesture for every handle: dx/dy of the pointer → new placement and height */
   /* one gesture for every handle: it moves some sides of the box (screen px); the other sides stay put,
@@ -168,7 +177,7 @@ function Composer({ movable, floatDefault, value, onChange, onSend, onEmptyEnter
     <div ref={boxRef} className={"cmp" + (drag ? " dragging" : "") + (h ? " sized" : "") + (movable ? " movable" : "") + (pos ? " floating" : "") + (stuck ? " stuck" : "")}
       style={pos && !stuck ? { left: pos.x, bottom: pos.b, width: pos.w } : null}
       onMouseDown={(e) => { if (e.target === e.currentTarget || e.target.classList.contains("cmp-row")) { e.preventDefault(); ref.current && ref.current.focus(); } }}>
-      <div className="cmp-grip" onPointerDown={topEdge} onDoubleClick={resetH} title="drag to resize · double click: auto height" />
+      {!stuck && <div className="cmp-grip" onPointerDown={topEdge} onDoubleClick={resetH} title="drag to resize · double click: auto height" />}
       {movable && <span className="cmp-move" onPointerDown={moveBy} onDoubleClick={dock} title={pos ? "drag to move · double click: back in place" : "drag to move anywhere"} />}
       {pos && !stuck && <>
         <div className="cmp-w" onPointerDown={rightEdge} title="drag for width" />
