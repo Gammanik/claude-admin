@@ -14,11 +14,14 @@ const SHOW_KEY = "aa.sideShown";
 const THEMES = ["dark", "light", "beige"];
 
 function ViewSwitch({ view, onSwitch, theme, onTheme }) {
+  const me = window.ME || {};
   return (
     <div className="view-switch" onClick={(e) => e.stopPropagation()}>
       <button className={view === "board" ? "on" : ""} onClick={() => onSwitch("board")}>Board</button>
       <button className={view === "topics" ? "on" : ""} onClick={() => onSwitch("topics")}>Topics</button>
-      <button className={view === "files" ? "on" : ""} onClick={() => onSwitch("files")}>Files</button>
+      {me.guest
+        ? <span className="spend" title={"your weekly limit: " + Math.round(me.pct || 0) + "% of the owner's spend"}>${(me.spent || 0).toFixed(2)} / ${(me.limit || 0).toFixed(2)}</span>
+        : <button className={view === "files" ? "on" : ""} onClick={() => onSwitch("files")}>Files</button>}
       {onTheme && <span className="theme-pick">{THEMES.map((t) => (
         <button key={t} className={"sw sw-" + t + (theme === t ? " on" : "")} title={t + " theme (t cycles)"} onClick={() => onTheme(t)} />
       ))}</span>}
@@ -99,6 +102,14 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
   const [name, setName] = useState("");
   const [cur, setCur] = useState(null);          // "t:<id>" | "a:<id>"
   const [shown, setShown] = useState(() => { try { return localStorage.getItem(SHOW_KEY) !== "0"; } catch (e) { return true; } });
+  /* on a phone the chat doesn't fit beside the list: a tapped agent opens it full screen */
+  const [phone, setPhone] = useState(() => window.matchMedia("(max-width: 640px)").matches);
+  const [peek, setPeek] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia("(max-width: 640px)"), f = () => setPhone(m.matches);
+    m.addEventListener("change", f);
+    return () => m.removeEventListener("change", f);
+  }, []);
   const [pct, setPct] = useState(() => { try { return Math.min(75, Math.max(25, parseFloat(localStorage.getItem(SIDE_KEY)) || 42)); } catch (e) { return 42; } });
   const keyRef = useRef(null);
 
@@ -267,8 +278,7 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
     return (
       <div key={a.id} data-row={key} className={"tp-agent" + (sel.has(a.id) ? " sel" : "") + (cur === key ? " cur" : "")} draggable
         onDragStart={() => setDrag({ kind: "agent", id: a.id })} onDragEnd={() => { setDrag(null); setOver(null); }}
-        onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) toggleSel(a.id); else moveTo(key); }} {...hold(key)}>
-        <span className={"tp-dot" + (busy(a) ? " busy" : "")} />
+        onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) toggleSel(a.id); else { moveTo(key); if (phone) setPeek(true); } }} {...hold(key)}>
         <span className={"tp-title" + (busy(a) ? " busy" : "")}>{a.title}</span>
         {count([a], true)}
       </div>
@@ -351,14 +361,14 @@ function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
           </div>
         )}
       </div>
-      {shown && Detail && (
+      {(phone ? peek : shown) && Detail && (
         <>
-          <div className="tp-grip" onMouseDown={startResize} onDoubleClick={() => setPct(42)} title="drag to resize, double-click to reset" />
-          <div className="tp-side" style={{ width: pct + "%" }}>
+          {!phone && <div className="tp-grip" onMouseDown={startResize} onDoubleClick={() => setPct(42)} title="drag to resize, double-click to reset" />}
+          <div className={"tp-side" + (phone ? " phone" : "")} style={phone ? null : { width: pct + "%" }}>
             {cur && cur[0] === "t" && byId[cur.slice(2)]
               ? <TopicPanel key={cur} topic={byId[cur.slice(2)]} list={subtree(cur.slice(2))} onPick={(id) => moveTo("a:" + id)} />
               : openAgent
-              ? React.createElement(Detail, { key: openAgent.id, agentId: openAgent.id, agent: openAgent, docked: true, onClose: () => setShown(false) })
+              ? React.createElement(Detail, { key: openAgent.id, agentId: openAgent.id, agent: openAgent, docked: true, onClose: () => (phone ? setPeek(false) : setShown(false)) })
               : <div className="tp-empty">{cur ? "no agents here" : "pick a topic or an agent"}</div>}
           </div>
         </>

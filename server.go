@@ -401,50 +401,70 @@ func sseMsg(event string, v any) []byte {
 
 /* ---------------- HTTP ---------------- */
 
-func serve(cfg Config, static fs.FS) error {
-	st := newStore(cfg)
-	st.Poll()
-	hub := &Hub{clients: map[chan []byte]bool{}}
+// space is one board: the owner's, or a guest's over its container's ~/.claude.
+type space struct {
+	st    *Store
+	hub   *Hub
+	guest *Guest
+	g     *Guests
+}
 
-	snapshot := func() map[string]any {
-		st.board.mu.Lock()
-		st.board.fresh()
-		topics := append([]Topic{}, st.board.Topics...)
-		topicOf := map[string]string{}
-		for k, v := range st.board.TopicOf {
-			topicOf[k] = v
-		}
-		st.board.mu.Unlock()
-		return map[string]any{"agents": st.Agents(), "hooks": st.events.HasAny(), "topics": topics, "topicOf": topicOf}
-	}
+func newSpace(cfg Config, guest *Guest, g *Guests) *space {
+	sp := &space{st: newStore(cfg), hub: &Hub{clients: map[chan []byte]bool{}}, guest: guest, g: g}
+	sp.st.Poll()
+	return sp
+}
 
-	var tg *Telegram
-	if cfg.TgToken != "" {
-		tg = newTelegram(cfg.TgToken, cfg.PublicURL, cfg.DataDir)
-		tg.Start()
-	}
-
+// watch pushes a snapshot to the open boards on every change (and every 15 s).
+func (sp *space) watch(onSnap func([]map[string]any)) {
 	go func() {
 		lastPush := time.Now()
 		for range time.Tick(time.Second) {
-			if st.Poll() || time.Since(lastPush) > 15*time.Second {
-				snap := snapshot()
-				hub.send(sseMsg("agents", snap))
-				if tg != nil {
-					tg.OnSnapshot(snap["agents"].([]map[string]any))
+			if sp.st.Poll() || time.Since(lastPush) > 15*time.Second {
+				snap := sp.snapshot()
+				sp.hub.send(sseMsg("agents", snap))
+				if onSnap != nil {
+					onSnap(snap["agents"].([]map[string]any))
 				}
 				lastPush = time.Now()
 			}
 		}
 	}()
-	if cfg.Dev {
-		go watchStatic(cfg.Root, func() { hub.send(sseMsg("reload", true)) })
-	}
+}
 
+func (sp *space) snapshot() map[string]any {
+	b := sp.st.board
+	b.mu.Lock()
+	b.fresh()
+	topics := append([]Topic{}, b.Topics...)
+	topicOf := map[string]string{}
+	for k, v := range b.TopicOf {
+		topicOf[k] = v
+	}
+	b.mu.Unlock()
+	agents := sp.st.Agents()
+	me := map[string]any{"owner": sp.guest == nil}
+	if sp.guest != nil {
+		for _, a := range agents {
+			if id, _ := a["id"].(string); sp.g.Busy(id) {
+				a["status"], a["phase"] = "working", "thinking"
+			}
+		}
+		spent, limit := sp.g.Budget(sp.guest)
+		me = map[string]any{"guest": sp.guest.Name, "pct": sp.guest.Pct, "spent": spent, "limit": limit, "keyed": sp.g.apiKey() != ""}
+	}
+	return map[string]any{"agents": agents, "hooks": sp.st.events.HasAny(), "topics": topics, "topicOf": topicOf, "me": me}
+}
+
+func (sp *space) push() { sp.hub.send(sseMsg("agents", sp.snapshot())) }
+
+func (sp *space) routes(files http.Handler) *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/fs", fsHandler)
+	if sp.guest == nil {
+		mux.HandleFunc("/api/fs", fsHandler)
+	}
 	mux.HandleFunc("/api/agents", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, snapshot())
+		writeJSON(w, sp.snapshot())
 	})
 	mux.HandleFunc("/api/stream", func(w http.ResponseWriter, r *http.Request) {
 		fl, ok := w.(http.Flusher)
@@ -454,9 +474,9 @@ func serve(cfg Config, static fs.FS) error {
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-cache")
-		c := hub.add()
-		defer hub.remove(c)
-		_, _ = w.Write(sseMsg("agents", snapshot()))
+		c := sp.hub.add()
+		defer sp.hub.remove(c)
+		_, _ = w.Write(sseMsg("agents", sp.snapshot()))
 		fl.Flush()
 		ping := time.NewTicker(25 * time.Second)
 		defer ping.Stop()
@@ -473,7 +493,6 @@ func serve(cfg Config, static fs.FS) error {
 			}
 		}
 	})
-	mux.HandleFunc("/api/tg-login", tgLogin(tg, cfg.Token))
 	mux.HandleFunc("/api/board", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "POST only", 405)
@@ -489,7 +508,7 @@ func serve(cfg Config, static fs.FS) error {
 			http.Error(w, "bad request", 400)
 			return
 		}
-		b := st.board
+		b := sp.st.board
 		b.mu.Lock()
 		b.fresh()
 		if in.Col != nil {
@@ -511,7 +530,7 @@ func serve(cfg Config, static fs.FS) error {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		hub.send(sseMsg("agents", snapshot()))
+		sp.push()
 		writeJSON(w, map[string]bool{"ok": true})
 	})
 
@@ -533,7 +552,7 @@ func serve(cfg Config, static fs.FS) error {
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		b := st.board
+		b := sp.st.board
 		b.mu.Lock()
 		b.Topics, b.TopicOf = ts, of
 		err = b.save()
@@ -542,7 +561,7 @@ func serve(cfg Config, static fs.FS) error {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		hub.send(sseMsg("agents", snapshot()))
+		sp.push()
 		writeJSON(w, map[string]bool{"ok": true})
 	})
 
@@ -565,12 +584,34 @@ func serve(cfg Config, static fs.FS) error {
 			http.Error(w, "bad request", 400)
 			return
 		}
-		cwd, transcript, ok := st.sessionFiles(in.ID)
+		if sp.guest != nil {
+			sid, err := sp.g.Ask(sp.guest, in.ID, in.Text, func(sid, _ string, err error) {
+				if err != nil {
+					log.Printf("guests: @%s %s: %v", sp.guest.Name, sid, err)
+				}
+				sp.push()
+			})
+			switch {
+			case errors.Is(err, errOverCap):
+				http.Error(w, err.Error(), 429)
+			case errors.Is(err, errNoKey):
+				http.Error(w, err.Error(), 503)
+			case errors.Is(err, errBusy):
+				http.Error(w, err.Error(), 409)
+			case err != nil:
+				http.Error(w, err.Error(), 400)
+			default:
+				sp.push()
+				writeJSON(w, map[string]any{"ok": true, "id": sid})
+			}
+			return
+		}
+		cwd, transcript, ok := sp.st.sessionFiles(in.ID)
 		if !ok {
 			http.Error(w, "unknown session", 404)
 			return
 		}
-		for _, a := range st.Agents() {
+		for _, a := range sp.st.Agents() {
 			if p, _ := a["pending"].(map[string]any); a["id"] == in.ID && p != nil {
 				http.Error(w, "the agent is waiting for a permission answer: answer it in the session", 409)
 				return
@@ -588,6 +629,29 @@ func serve(cfg Config, static fs.FS) error {
 		}
 		writeJSON(w, map[string]bool{"ok": true})
 	})
+	mux.Handle("/", files)
+	return mux
+}
+
+func serve(cfg Config, static fs.FS) error {
+	owner := newSpace(cfg, nil, nil)
+	var guests *Guests
+	if cfg.Token != "" {
+		guests = loadGuests(cfg, owner.st)
+		guests.ServeProxy()
+	}
+	var tg *Telegram
+	if cfg.TgToken != "" {
+		tg = newTelegram(cfg.TgToken, cfg.PublicURL, cfg.DataDir)
+		tg.guests = guests
+		tg.Start()
+		owner.watch(tg.OnSnapshot)
+	} else {
+		owner.watch(nil)
+	}
+	if cfg.Dev {
+		go watchStatic(cfg.Root, func() { owner.hub.send(sseMsg("reload", true)) })
+	}
 
 	var files http.Handler
 	if cfg.Dev {
@@ -595,11 +659,26 @@ func serve(cfg Config, static fs.FS) error {
 	} else {
 		files = http.FileServer(http.FS(static))
 	}
-	mux.Handle("/", files)
+	ownerMux := owner.routes(files)
+	ownerMux.HandleFunc("/api/tg-login", tgLogin(tg, cfg.Token))
 
-	var handler http.Handler = mux
+	var handler http.Handler = ownerMux
 	if cfg.Token != "" {
-		handler = requireToken(cfg.Token, mux)
+		var mu sync.Mutex
+		muxes := map[string]http.Handler{}
+		guestMux := func(x *Guest) http.Handler {
+			mu.Lock()
+			defer mu.Unlock()
+			if m := muxes[x.Name]; m != nil {
+				return m
+			}
+			sp := guests.space(x)
+			sp.watch(nil)
+			m := sp.routes(files)
+			muxes[x.Name] = m
+			return m
+		}
+		handler = authorize(cfg.Token, guests, ownerMux, guestMux)
 	}
 	if cfg.PublicURL != "" && cfg.Token != "" {
 		log.Printf("phone / browser: %s/?token=%s", strings.TrimRight(cfg.PublicURL, "/"), cfg.Token)
@@ -608,12 +687,14 @@ func serve(cfg Config, static fs.FS) error {
 	return http.ListenAndServe(cfg.Addr, handler)
 }
 
-// requireToken: open https://host/?token=XYZ once on a device, the cookie keeps it signed in.
-func requireToken(token string, next http.Handler) http.Handler {
-	ok := func(v string) bool { return subtle.ConstantTimeCompare([]byte(v), []byte(token)) == 1 }
+// authorize: open https://host/?token=XYZ once on a device, the cookie keeps it signed in.
+// The owner's token opens the owner's board, a guest's token that guest's own board.
+func authorize(token string, guests *Guests, owner http.Handler, guest func(*Guest) http.Handler) http.Handler {
+	isOwner := func(v string) bool { return subtle.ConstantTimeCompare([]byte(v), []byte(token)) == 1 }
+	known := func(v string) bool { return isOwner(v) || guests.ByToken(v) != nil }
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if q := r.URL.Query().Get("token"); q != "" && ok(q) {
-			http.SetCookie(w, &http.Cookie{Name: "sa_token", Value: token, Path: "/", HttpOnly: true, Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", SameSite: http.SameSiteLaxMode, MaxAge: 365 * 24 * 3600})
+		if q := r.URL.Query().Get("token"); q != "" && known(q) {
+			http.SetCookie(w, &http.Cookie{Name: "sa_token", Value: q, Path: "/", HttpOnly: true, Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", SameSite: http.SameSiteLaxMode, MaxAge: 365 * 24 * 3600})
 			u := *r.URL
 			qs := u.Query()
 			qs.Del("token")
@@ -622,15 +703,22 @@ func requireToken(token string, next http.Handler) http.Handler {
 			return
 		}
 		if !strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/api/tg-login" {
-			next.ServeHTTP(w, r)
+			owner.ServeHTTP(w, r)
 			return
 		}
-		if c, err := r.Cookie("sa_token"); err == nil && ok(c.Value) {
-			next.ServeHTTP(w, r)
+		tok := ""
+		if c, err := r.Cookie("sa_token"); err == nil {
+			tok = c.Value
+		}
+		if b := r.Header.Get("Authorization"); strings.HasPrefix(b, "Bearer ") {
+			tok = strings.TrimPrefix(b, "Bearer ")
+		}
+		if isOwner(tok) {
+			owner.ServeHTTP(w, r)
 			return
 		}
-		if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") && ok(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")) {
-			next.ServeHTTP(w, r)
+		if x := guests.ByToken(tok); x != nil {
+			guest(x).ServeHTTP(w, r)
 			return
 		}
 		http.Error(w, "suparagent: open this URL with ?token=…", http.StatusUnauthorized)

@@ -111,7 +111,8 @@ function App() {
           };
         });
         const pos = (a) => (old.has(a.id) ? old.get(a.id).i : -1); // new sessions first
-        return next.sort((x, y) => pos(x) - pos(y));
+        const waiting = prev.filter((a) => a.fresh && !list.some((s) => s.id === a.id)); // a new agent stays until its session shows up
+        return waiting.concat(next.sort((x, y) => pos(x) - pos(y)));
       });
     });
   }, []);
@@ -262,7 +263,7 @@ function App() {
   }, []);
 
   const startAgentIn = useCallback((colId) => {
-    const id = "task-" + Date.now();
+    const id = window.LIVE && window.ME && window.ME.guest && crypto.randomUUID ? crypto.randomUUID() : "task-" + Date.now();
     const palette = ["#6366f1", "#14b8a6", "#f43f5e", "#8b5cf6", "#0ea5e9", "#10b981"];
     setAgents((prev) => [...prev, {
       id, name: "new-agent", title: "New agent", av: palette[prev.length % palette.length],
@@ -273,6 +274,7 @@ function App() {
       lastMsg: { who: "agent", text: "" },
       chat: [],
     }]);
+    if (window.LIVE && window.ME && window.ME.guest && window.liveBoard) window.liveBoard({ id, col: colId });
     setFocusedId(id);
     openAgent(id);
   }, []);
@@ -467,7 +469,7 @@ function App() {
           <button className="add-col" onClick={addCol}>+ add column</button>
         </div>
       </div>
-      ) : view === "files" && window.FilesView ? React.createElement(window.FilesView, { agents, view, onSwitch: switchView, theme, onTheme: setTheme })
+      ) : view === "files" && window.FilesView && !(window.ME && window.ME.guest) ? React.createElement(window.FilesView, { agents, view, onSwitch: switchView, theme, onTheme: setTheme })
         : TopicsView ? React.createElement(TopicsView, { agents, now, view, onSwitch: switchView, theme, onTheme: setTheme }) : null}
 
       {statusFilter && (

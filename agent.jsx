@@ -318,8 +318,8 @@ function AgentDetail({ agentId, agent, onClose, docked }) {
     if (base.fresh) return { convo: [], tail: null, reasoning: null };
     const t = [];
     const c0 = (base.chat || [])[0];
-    if (!(c0 && c0.who === "user" && c0.text === base.summary)) t.push({ who: "user", text: base.summary });
-    if (base.prs && base.prs.length) {
+    if (base.summary && !(c0 && c0.who === "user" && c0.text === base.summary)) t.push({ who: "user", text: base.summary });
+    if (base.prs && base.prs.length && base.prs[base.prs.length - 1].additions != null) {
       const pr = base.prs[base.prs.length - 1];
       t.push({ who: "agent", text: "Pushed **" + pr.id + "** → `" + pr.base + "` · `+" + pr.additions + " −" + pr.deletions + "` across " + pr.files + " files · CI " + pr.checks + "." });
     }
@@ -343,7 +343,7 @@ function AgentDetail({ agentId, agent, onClose, docked }) {
     if (!window.LIVE || chatKey === firstKey.current) return;
     firstKey.current = chatKey;
     const c0 = (base.chat || [])[0];
-    const t = (c0 && c0.who === "user" && c0.text === base.summary ? [] : [{ who: "user", text: base.summary }]).concat(base.chat || []);
+    const t = (!base.summary || (c0 && c0.who === "user" && c0.text === base.summary) ? [] : [{ who: "user", text: base.summary }]).concat(base.chat || []);
     const end = !base.pending && t.length && t[t.length - 1].who === "agent";
     setMsgs(end ? t.slice(0, -1) : t);
     setTail(end ? { text: t[t.length - 1].text, animate: false } : null);

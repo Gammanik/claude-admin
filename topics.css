@@ -105,16 +105,15 @@ body.tp-resizing { user-select: none; cursor: col-resize; }
 .tpp-line .tp-st { white-space: nowrap; }
 .tpp-dim { overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
 
-/* working = Claude orange: the count, the agent's dot and title, the folder holding it */
+/* working = Claude orange: the count, the agent's title, the folder holding it */
 .topics-wrap { --claude: #d77757; }
 [data-theme="light"] .topics-wrap { --claude: #c15f3c; }
 .tp-ico { flex: none; color: var(--text-dim); align-self: center; }
 .tp-head.folded .tp-ico { color: var(--text-faint); }
-.tp-dot { flex: none; width: 15px; align-self: center; display: flex; justify-content: center; }
-.tp-dot::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--border-3); }
-.tp-dot.busy::before { background: var(--claude); box-shadow: 0 0 0 3px color-mix(in srgb, var(--claude) 22%, transparent); }
 .tp-name.busy, .tp-head.folded .tp-name.busy, .tp-title.busy, .tp-agent:hover .tp-title.busy, .tp-agent.cur .tp-title.busy, .tp-ico.busy, .tp-w { color: var(--claude); }
 .tp-w { font-weight: 600; }
 .tp-meta { display: inline-flex; align-items: baseline; gap: 10px; }
 .tp-mr { font: 11px var(--mono); color: var(--text-faint); background: none; padding: 1px 6px; border-radius: 5px; }
 .tp-mr:hover, .tp-mr.pinned { background: var(--border); color: var(--text-bright); }
+.view-switch .spend { font: 500 11px var(--mono); color: var(--text-dim); padding: 4px 10px; white-space: nowrap; }
+.tp-side.phone { position: fixed; inset: 0; z-index: 70; background: var(--bg); }

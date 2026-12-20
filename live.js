@@ -41,6 +41,7 @@
     window.SEED_AGENTS = data.agents;
     window.SEED_TOPICS = data.topics || [];
     window.SEED_TOPICOF = data.topicOf || {};
+    window.ME = data.me || { owner: true };
     window.LIVE = true;
     document.documentElement.classList.add("live");
     window.LIVE_HOOKS = !!data.hooks;
@@ -58,6 +59,7 @@
       try {
         const data = JSON.parse(e.data);
         window.LIVE_HOOKS = !!data.hooks;
+        window.ME = data.me || window.ME;
         subs.forEach((cb) => cb(data.agents, data));
       } catch (err) {}
     });
