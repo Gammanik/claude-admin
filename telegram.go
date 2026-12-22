@@ -399,6 +399,7 @@ func (t *Telegram) OnSnapshot(agents []map[string]any) {
 		id, _ := a["id"].(string)
 		phase, _ := a["phase"].(string)
 		title, _ := a["title"].(string)
+		asked, _ := a["asked"].([]string)
 		last := ""
 		if m, ok := a["lastMsg"].(ChatMsg); ok && m.Who == "agent" {
 			last = m.Text
@@ -413,7 +414,7 @@ func (t *Telegram) OnSnapshot(agents []map[string]any) {
 			switch {
 			case phase == "done" && w.lastPhase != "":
 				edits = append(edits, ed{w.chat, w.msg, fmt.Sprintf("☑️ <b>%s</b>\nзакончил, шагов: %d", html.EscapeString(title), w.steps)})
-				out = append(out, tgOut{id, tgReport(title, last)})
+				out = append(out, tgOut{id, tgReport(title, asked, last)})
 				delete(t.watch, id)
 				t.phases[id] = phase
 				continue
@@ -439,11 +440,11 @@ func (t *Telegram) OnSnapshot(agents []map[string]any) {
 					q = "\n\n<blockquote>" + html.EscapeString(firstLine(s, 600)) + "</blockquote>"
 				}
 			}
-			out = append(out, tgOut{id, []string{"✋ <b>" + html.EscapeString(title) + "</b>\nждёт твоего ответа" + q}})
+			out = append(out, tgOut{id, []string{"✋ <b>" + html.EscapeString(title) + "</b>\nждёт твоего ответа" + tgAsked(asked) + q}})
 		case phase == "done" && busy:
-			out = append(out, tgOut{id, tgReport(title, last)})
+			out = append(out, tgOut{id, tgReport(title, asked, last)})
 		case phase == "stalled" && busy:
-			out = append(out, tgOut{id, []string{"⚠️ <b>" + html.EscapeString(title) + "</b>\nмолчит посреди хода"}})
+			out = append(out, tgOut{id, []string{"⚠️ <b>" + html.EscapeString(title) + "</b>\nмолчит посреди хода" + tgAsked(asked)}})
 		}
 	}
 	t.primed = true // the first snapshot only learns the current phases

@@ -17,9 +17,13 @@ func TestTgHTML(t *testing.T) {
 			t.Errorf("%q:\n got %q\nwant %q", in, got, want)
 		}
 	}
-	r := tgReport("a<b", "Начало.\n\n- пункт\n\nresult: Готово **всё**")
+	r := tgReport("a<b", nil, "Начало.\n\n- пункт\n\nresult: Готово **всё**")
 	if len(r) != 1 || !strings.HasPrefix(r[0], "✅ <b>a&lt;b</b>\nтвой ход\n\nГотово <b>всё</b>\n\n<blockquote expandable>Начало.") {
 		t.Errorf("report: %q", r)
+	}
+	r = tgReport("имя", []string{"почему\nне <работает>?", "и ещё"}, "Готово")
+	if want := "✅ <b>имя</b>\nтвой ход\n\n<blockquote>💬 почему не &lt;работает&gt;?\n💬 и ещё</blockquote>\nГотово"; len(r) != 1 || r[0] != want {
+		t.Errorf("asked: %q", r)
 	}
 	long := "```\n" + strings.Repeat("строка кода\n", 900) + "```\nконец"
 	for _, c := range tgChunks(long, 3000) {

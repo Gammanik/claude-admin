@@ -117,10 +117,26 @@ func tgChunks(md string, n int) []string {
 	return out
 }
 
-// tgReport lays an agent's answer out as messages: name and state, the gist (its "result:" line
+// tgAsked quotes what the user asked, so the answer makes sense without scrolling up.
+func tgAsked(asked []string) string {
+	var qs []string
+	for _, q := range asked[max(0, len(asked)-3):] {
+		q = strings.Join(strings.Fields(q), " ")
+		if r := []rune(q); len(r) > 300 {
+			q = string(r[:300]) + "…"
+		}
+		qs = append(qs, html.EscapeString(q))
+	}
+	if len(qs) == 0 {
+		return ""
+	}
+	return "\n\n<blockquote>💬 " + strings.Join(qs, "\n💬 ") + "</blockquote>"
+}
+
+// tgReport lays an agent's answer out as messages: name and state, the question, the gist (its "result:" line
 // or first paragraph), the rest folded.
-func tgReport(title, text string) []string {
-	head := "✅ <b>" + html.EscapeString(title) + "</b>\nтвой ход"
+func tgReport(title string, asked []string, text string) []string {
+	head := "✅ <b>" + html.EscapeString(title) + "</b>\nтвой ход" + tgAsked(asked)
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return []string{head}
@@ -135,10 +151,13 @@ func tgReport(title, text string) []string {
 		if len([]rune(gist)) > 700 {
 			gist = string([]rune(gist)[:700]) + "…"
 		}
-		head += "\n\n" + tgHTML(gist)
+		if len(asked) == 0 {
+			head += "\n"
+		}
+		head += "\n" + tgHTML(gist)
 	}
 	var out []string
-	for i, c := range tgChunks(rest, 3000) {
+	for i, c := range tgChunks(rest, 2200) {
 		q := "<blockquote expandable>" + tgHTML(c) + "</blockquote>"
 		if i == 0 {
 			q = head + "\n\n" + q

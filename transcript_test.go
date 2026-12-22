@@ -148,3 +148,24 @@ func TestTelegramInitData(t *testing.T) {
 		t.Fatal("stale initData accepted")
 	}
 }
+
+func TestAsked(t *testing.T) {
+	s := newSession("x")
+	for _, l := range []string{
+		`{"type":"user","message":{"content":"старый вопрос"}}`,
+		`{"type":"user","origin":{"kind":"human"},"message":{"content":"новый вопрос"}}`,
+		`{"type":"user","message":{"content":[{"type":"tool_result","content":"ok"}]}}`,
+		`{"type":"attachment","attachment":{"type":"queued_command","prompt":"<pasted_content id=\"a\">\nлог\n</pasted_content>\nи вот","origin":{"kind":"human"}}}`,
+		`{"type":"attachment","attachment":{"type":"queued_command","prompt":"фон закончил","origin":{"kind":"task-notification"}}}`,
+		`{"type":"user","origin":{"kind":"peer"},"message":{"content":"от другого агента"}}`,
+		`{"type":"user","isCompactSummary":true,"message":{"content":"This session is being continued"}}`,
+	} {
+		s.handleLine([]byte(l))
+	}
+	if got := strings.Join(s.Asked, "|"); got != "новый вопрос|лог\nи вот" {
+		t.Fatalf("asked %q", got)
+	}
+	if len(s.Chat) != 4 {
+		t.Fatalf("chat %+v", s.Chat)
+	}
+}

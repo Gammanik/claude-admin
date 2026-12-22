@@ -331,7 +331,7 @@ func (st *Store) Agents() []map[string]any {
 			"tokIn": u.In + u.CacheWrite, "tokOut": u.Out, "cacheRead": u.CacheRead,
 			"cost": costUSD(s.Model, u, st.prices), "activeSec": int(s.ActiveSec),
 			"secAgo":    int(now.Sub(last).Seconds()),
-			"reasoning": s.Reasoning, "lastMsg": lastMsg, "chat": chat,
+			"reasoning": s.Reasoning, "lastMsg": lastMsg, "chat": chat, "asked": s.Asked,
 			"prs": enrichPRs(s.PRs), "todos": s.Todos, "todosDone": done, "todosTotal": total,
 			"resume": "cd " + shellQuote(s.CWD) + " && claude --resume " + s.ID,
 			"live":   true,

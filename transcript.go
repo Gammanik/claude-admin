@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -52,6 +53,7 @@ type Session struct {
 	CWD, Branch, Model string
 	AITitle, Summary   string
 	FirstPrompt        string
+	Asked              []string // what the user wrote in the current turn, mid-turn messages included
 	Turns              int
 	FirstTS, LastTS    time.Time
 	ActiveSec          float64
@@ -126,14 +128,21 @@ func (s *Session) Update() (changed bool, err error) {
 }
 
 type rawLine struct {
-	Type        string          `json:"type"`
-	Timestamp   string          `json:"timestamp"`
-	CWD         string          `json:"cwd"`
-	GitBranch   string          `json:"gitBranch"`
-	IsSidechain bool            `json:"isSidechain"`
-	IsMeta      bool            `json:"isMeta"`
-	Message     json.RawMessage `json:"message"`
-	Summary     string          `json:"summary"`
+	Type        string `json:"type"`
+	Timestamp   string `json:"timestamp"`
+	CWD         string `json:"cwd"`
+	GitBranch   string `json:"gitBranch"`
+	IsSidechain bool   `json:"isSidechain"`
+	IsMeta      bool   `json:"isMeta"`
+	IsCompact   bool   `json:"isCompactSummary"`
+	Origin      origin `json:"origin"`
+	Attachment  struct {
+		Type   string          `json:"type"`
+		Prompt json.RawMessage `json:"prompt"`
+		Origin origin          `json:"origin"`
+	} `json:"attachment"`
+	Message json.RawMessage `json:"message"`
+	Summary string          `json:"summary"`
 	// metadata lines (ai-title, agent-name, pr-link): field names vary by version
 	Title        string `json:"title"`
 	AITitle      string `json:"aiTitle"`
@@ -142,6 +151,11 @@ type rawLine struct {
 	PRNumber     int    `json:"prNumber"`
 	PRRepository string `json:"prRepository"`
 	PRURL        string `json:"prUrl"`
+}
+
+// origin says who wrote a prompt: "human", "peer", "task-notification"; empty in older transcripts.
+type origin struct {
+	Kind string `json:"kind"`
 }
 
 type rawMessage struct {
@@ -224,6 +238,13 @@ func (s *Session) handleLine(b []byte) {
 			s.PRs = append(s.PRs, pr)
 		}
 		return
+	case "attachment": // a message sent while the agent was working
+		if at := l.Attachment; at.Type == "queued_command" && at.Origin.Kind == "human" && !l.IsSidechain {
+			asked := s.Asked
+			s.handleUser(at.Prompt)
+			s.Asked = append(asked[:len(asked):len(asked)], s.Asked...)
+		}
+		return
 	case "user", "assistant":
 	default:
 		return
@@ -236,8 +257,16 @@ func (s *Session) handleLine(b []byte) {
 	}
 	if l.Type == "assistant" {
 		s.handleAssistant(l.Message)
-	} else if !l.IsMeta {
-		s.handleUser(l.Message)
+	} else if !l.IsMeta && !l.IsCompact {
+		var m rawMessage
+		if json.Unmarshal(l.Message, &m) != nil {
+			return
+		}
+		asked := s.Asked
+		s.handleUser(m.Content)
+		if k := l.Origin.Kind; k != "" && k != "human" {
+			s.Asked = asked
+		}
 	}
 }
 
@@ -295,18 +324,14 @@ func (s *Session) handleAssistant(raw json.RawMessage) {
 	}
 }
 
-func (s *Session) handleUser(raw json.RawMessage) {
-	var m rawMessage
-	if json.Unmarshal(raw, &m) != nil {
-		return
-	}
+func (s *Session) handleUser(content json.RawMessage) {
 	// content is either a plain string (a prompt) or blocks (tool results / prompt parts)
 	var str string
-	if json.Unmarshal(m.Content, &str) == nil {
+	if json.Unmarshal(content, &str) == nil {
 		s.userText(str)
 		return
 	}
-	for _, bl := range parseBlocks(m.Content) {
+	for _, bl := range parseBlocks(content) {
 		switch bl.Type {
 		case "tool_result":
 			s.LastKind = "tool_result"
@@ -320,7 +345,10 @@ func (s *Session) handleUser(raw json.RawMessage) {
 	}
 }
 
+var pastedTag = regexp.MustCompile(`</?pasted_content[^>]*>\n?`)
+
 func (s *Session) userText(raw string) {
+	raw = pastedTag.ReplaceAllString(raw, "")
 	t := strings.TrimSpace(raw)
 	if t == "" || strings.HasPrefix(t, "<") { // slash-command wrappers, reminders, local command output
 		return
@@ -329,6 +357,7 @@ func (s *Session) userText(raw string) {
 		s.FirstPrompt = t
 	}
 	s.Turns++
+	s.Asked = []string{t}
 	s.pushChat("user", strings.Trim(raw, "\r\n")) // spaces and blank lines as typed
 	s.LastKind, s.LastToolError, s.LastToolUse = "user", false, false
 }
