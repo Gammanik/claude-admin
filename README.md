@@ -37,7 +37,7 @@ one is quietly looping. Terminal tabs don't tell you which is which. suparagent 
 | **Stop / remove** | `Delete` or `ctrl+x` stops a working agent; press again to hide it. |
 | **Files** | Browse the folders your agents work in, right from the board. |
 | **Phone** | A token link or a Telegram Mini App; works as a home-screen app. |
-| **Telegram** | Notifications when an agent needs you or finishes; reply in the chat, `/agents` to pick whom you talk to. |
+| **Telegram** | Notifications when an agent needs you or finishes; reply in the chat with text or screenshots, `/agents` to pick whom you talk to. |
 | **Themes** | dark, light, beige (`t`). |
 
 ![Topics: agents grouped by project, the open agent's chat on the right](docs/img/topics.jpg)

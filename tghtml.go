@@ -19,6 +19,9 @@ var (
 	mdRule   = regexp.MustCompile(`^\s*(-{3,}|\*{3,})\s*$`)
 	mdHeld   = regexp.MustCompile("\x00(\\d+)\x00")
 	resultRe = regexp.MustCompile(`(?m)^result:[ \t]*(.+)$`)
+	needRe   = regexp.MustCompile(`(?m)^needs input:[ \t]*(.+)$`)
+	failRe   = regexp.MustCompile(`(?m)^failed:[ \t]*(.+)$`)
+	picRe    = regexp.MustCompile(`(?m)^` + pictureLine + `.*$`)
 	tgTag    = regexp.MustCompile(`<[^>]*>`)
 )
 
@@ -121,7 +124,7 @@ func tgChunks(md string, n int) []string {
 func tgAsked(asked []string) string {
 	var qs []string
 	for _, q := range asked[max(0, len(asked)-3):] {
-		q = strings.Join(strings.Fields(q), " ")
+		q = strings.Join(strings.Fields(picRe.ReplaceAllString(q, "🖼")), " ")
 		if r := []rune(q); len(r) > 300 {
 			q = string(r[:300]) + "…"
 		}
@@ -133,31 +136,50 @@ func tgAsked(asked []string) string {
 	return "\n\n<blockquote>💬 " + strings.Join(qs, "\n💬 ") + "</blockquote>"
 }
 
-// tgReport lays an agent's answer out as messages: name and state, the question, the gist (its "result:" line
-// or first paragraph), the rest folded.
+// tgReport lays an agent's answer out as messages: name and state, the question, the gist, what
+// the agent asks of the owner, the rest folded. The gist is its "needs input:", "failed:" or
+// "result:" line, or else the first paragraph.
 func tgReport(title string, asked []string, text string) []string {
-	head := "✅ <b>" + html.EscapeString(title) + "</b>\nтвой ход" + tgAsked(asked)
-	text = strings.TrimSpace(text)
-	if text == "" {
-		return []string{head}
+	icon, state, gist, rest := "✅", "твой ход", "", strings.TrimSpace(text)
+	for _, k := range []struct {
+		re          *regexp.Regexp
+		icon, state string
+	}{{needRe, "✋", "нужно от тебя"}, {failRe, "❌", "не получилось"}, {resultRe, "✅", "твой ход"}} {
+		if m := k.re.FindStringSubmatchIndex(rest); m != nil {
+			icon, state, gist = k.icon, k.state, rest[m[2]:m[3]]
+			rest = strings.TrimSpace(rest[:m[0]] + rest[m[1]:])
+			break
+		}
 	}
-	gist, rest := "", text
-	if m := resultRe.FindStringSubmatchIndex(text); m != nil {
-		gist, rest = text[m[2]:m[3]], strings.TrimSpace(text[:m[0]]+text[m[1]:])
-	} else if p, more, _ := strings.Cut(text, "\n\n"); len([]rune(p)) <= 700 && !strings.Contains(p, "```") {
-		gist, rest = p, more
+	question := ""
+	if i := strings.LastIndex(rest, "\n\n"); strings.HasSuffix(rest, "?") && len([]rune(rest[i+1:])) <= 400 && !strings.Contains(rest[i+1:], "```") {
+		question, rest = strings.TrimSpace(rest[i+1:]), strings.TrimSpace(rest[:max(i, 0)])
+		if icon == "✅" {
+			icon, state = "✋", "ждёт твоего ответа"
+		}
+	}
+	if gist == "" {
+		if p, more, _ := strings.Cut(rest, "\n\n"); len([]rune(p)) <= 700 && !strings.Contains(p, "```") {
+			gist, rest = p, more
+		}
+	}
+	if r := []rune(gist); len(r) > 700 {
+		gist = string(r[:700]) + "…"
+	}
+	head := icon + " <b>" + html.EscapeString(title) + "</b>\n" + state + tgAsked(asked)
+	sep := "\n"
+	if len(asked) == 0 {
+		sep = "\n\n"
 	}
 	if gist != "" {
-		if len([]rune(gist)) > 700 {
-			gist = string([]rune(gist)[:700]) + "…"
-		}
-		if len(asked) == 0 {
-			head += "\n"
-		}
-		head += "\n" + tgHTML(gist)
+		head += sep + tgHTML(gist)
+		sep = "\n\n"
+	}
+	if question != "" {
+		head += sep + "❓ " + tgHTML(question)
 	}
 	var out []string
-	for i, c := range tgChunks(rest, 2200) {
+	for i, c := range tgChunks(rest, 2000) {
 		q := "<blockquote expandable>" + tgHTML(c) + "</blockquote>"
 		if i == 0 {
 			q = head + "\n\n" + q

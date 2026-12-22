@@ -25,6 +25,20 @@ func TestTgHTML(t *testing.T) {
 	if want := "✅ <b>имя</b>\nтвой ход\n\n<blockquote>💬 почему не &lt;работает&gt;?\n💬 и ещё</blockquote>\nГотово"; len(r) != 1 || r[0] != want {
 		t.Errorf("asked: %q", r)
 	}
+	for in, want := range map[string]string{
+		"Сделал.\n\nПодробно.\n\nresult: готово\n\nВлить #1 в main?": "✋ <b>A</b>\nждёт твоего ответа\n\nготово\n\n❓ Влить #1 в main?\n\n<blockquote expandable>Сделал.\n\nПодробно.</blockquote>",
+		"Проверил.\n\nneeds input: включи Jetson":                    "✋ <b>A</b>\nнужно от тебя\n\nвключи Jetson\n\n<blockquote expandable>Проверил.</blockquote>",
+		"failed: нет доступа":                                        "❌ <b>A</b>\nне получилось\n\nнет доступа",
+		"Кому писать?":                                               "✋ <b>A</b>\nждёт твоего ответа\n\n❓ Кому писать?",
+		"":                                                           "✅ <b>A</b>\nтвой ход",
+	} {
+		if r := tgReport("A", nil, in); len(r) != 1 || r[0] != want {
+			t.Errorf("%q:\n got %q\nwant %q", in, r, want)
+		}
+	}
+	if got := tgAsked([]string{withPictures("что тут?", []string{"/a b/1.jpg", "/a b/2.jpg"})}); got != "\n\n<blockquote>💬 что тут? 🖼 🖼</blockquote>" {
+		t.Errorf("pictures: %q", got)
+	}
 	long := "```\n" + strings.Repeat("строка кода\n", 900) + "```\nконец"
 	for _, c := range tgChunks(long, 3000) {
 		if len([]rune(c)) > 3020 || strings.Count(c, "```")%2 != 0 {

@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -23,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -41,13 +43,14 @@ type Telegram struct {
 	lastFrom  string                      // the agent the bot wrote about last
 	held      tgAsk                       // the owner's message waiting for an agent to be picked
 	asks      map[string]int              // agent → the owner's message it is answering
+	albums    map[string]*tgAlbum         // pictures sent together, while they arrive
 	last      []map[string]any            // agents of the latest snapshot
 	chatPath  string
 	watch     map[string]*tgWatch
 }
 
 func newTelegram(token, publicURL, dataDir string) *Telegram {
-	t := &Telegram{token: token, publicURL: strings.TrimRight(publicURL, "/"), path: filepath.Join(dataDir, "telegram.json"), client: &http.Client{Timeout: 70 * time.Second}, phases: map[string]string{}, msgAgent: map[int]string{}, watch: map[string]*tgWatch{}, asks: map[string]int{}, chatPath: filepath.Join(dataDir, "telegram-chat.json")}
+	t := &Telegram{token: token, publicURL: strings.TrimRight(publicURL, "/"), path: filepath.Join(dataDir, "telegram.json"), client: &http.Client{Timeout: 70 * time.Second}, phases: map[string]string{}, msgAgent: map[int]string{}, watch: map[string]*tgWatch{}, asks: map[string]int{}, albums: map[string]*tgAlbum{}, chatPath: filepath.Join(dataDir, "telegram-chat.json")}
 	t.loadChat()
 	if raw, err := os.ReadFile(t.path); err == nil {
 		_ = json.Unmarshal(raw, t)
@@ -59,7 +62,7 @@ func (t *Telegram) call(method string, payload any, out any) error {
 	body, _ := json.Marshal(payload)
 	resp, err := t.client.Post("https://api.telegram.org/bot"+t.token+"/"+method, "application/json", bytes.NewReader(body))
 	if err != nil {
-		return err
+		return noURL(err)
 	}
 	defer resp.Body.Close()
 	var r struct {
@@ -113,25 +116,202 @@ func (t *Telegram) owner() int64 {
 	return t.Owner
 }
 
+type tgMsg struct {
+	MessageID int    `json:"message_id"`
+	Text      string `json:"text"`
+	Caption   string `json:"caption"`
+	Album     string `json:"media_group_id"`
+	Photo     []struct {
+		FileID string `json:"file_id"`
+	} `json:"photo"` // sizes, the largest last
+	Document *struct {
+		FileID string `json:"file_id"`
+		Mime   string `json:"mime_type"`
+	} `json:"document"`
+	From struct {
+		ID       int64  `json:"id"`
+		Username string `json:"username"`
+	} `json:"from"`
+	Chat struct {
+		ID int64 `json:"id"`
+	} `json:"chat"`
+	ReplyTo *struct {
+		MessageID int `json:"message_id"`
+	} `json:"reply_to_message"`
+}
+
+func (t *Telegram) onMessage(m *tgMsg) {
+	o := t.owner()
+	if o != 0 && m.From.ID != o {
+		_ = t.call("sendMessage", map[string]any{"chat_id": m.Chat.ID, "text": "Это личный бот, доступа у вас нет."}, nil)
+		return
+	}
+	if o != 0 && m.Text == "/agents" {
+		t.hold(tgAsk{})
+		t.picker(m.Chat.ID, "Кому пишем?")
+		return
+	}
+	if o != 0 && !strings.HasPrefix(m.Text, "/start") {
+		t.compose(m)
+		return
+	}
+	if !strings.HasPrefix(m.Text, "/start") {
+		return
+	}
+	was := t.owner()
+	switch owner := t.claim(m.From.ID); {
+	case m.From.ID != owner:
+		_ = t.call("sendMessage", map[string]any{"chat_id": m.Chat.ID, "text": "Этот бот уже привязан к другому аккаунту."}, nil)
+	case was != 0:
+		t.picker(m.Chat.ID, "Выбери агента, и твои сообщения пойдут ему. /agents — сменить, доска — кнопка «Агенты».")
+	}
+}
+
+// image kinds Claude can look at
+var imageExt = map[string]string{"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif"}
+
+// compose turns the owner's message into text for an agent. A picture is saved to disk and
+// its path goes with the text: the agent opens it itself.
+func (t *Telegram) compose(m *tgMsg) {
+	file, ext := "", ""
+	if n := len(m.Photo); n > 0 {
+		file, ext = m.Photo[n-1].FileID, ".jpg"
+	} else if m.Document != nil && imageExt[m.Document.Mime] != "" {
+		file, ext = m.Document.FileID, imageExt[m.Document.Mime]
+	} else if m.Text == "" {
+		t.sendTo(m.Chat.ID, m.MessageID, "Это агенту не передано: понимаю только текст и картинки.")
+		return
+	}
+	if file == "" {
+		t.route(m, m.Text)
+		return
+	}
+	path := filepath.Join(filepath.Dir(t.chatPath), "inbox", fmt.Sprintf("%s-%d%s", time.Now().Format("2006-01-02"), m.MessageID, ext))
+	fetch := func() bool {
+		if err := t.download(file, path); err != nil {
+			log.Printf("telegram: picture: %v", err)
+			t.sendTo(m.Chat.ID, m.MessageID, "❌ Не получилось скачать картинку, агенту ничего не передано. Пришли ещё раз.")
+			return false
+		}
+		return true
+	}
+	if m.Album == "" {
+		go func() {
+			if fetch() {
+				t.route(m, withPictures(m.Caption, []string{path}))
+			}
+		}()
+		return
+	}
+	// an album comes as separate messages: collect them into one
+	t.mu.Lock()
+	al := t.albums[m.Album]
+	if al == nil {
+		al = &tgAlbum{first: m}
+		t.albums[m.Album] = al
+		time.AfterFunc(albumWait, func() { t.flushAlbum(m.Album) })
+	}
+	al.paths = append(al.paths, path)
+	if m.Caption != "" {
+		al.caption = m.Caption
+	}
+	al.wg.Add(1)
+	t.mu.Unlock()
+	go func() {
+		defer al.wg.Done()
+		if !fetch() {
+			al.failed.Store(true)
+		}
+	}()
+}
+
+var albumWait = 2 * time.Second
+
+type tgAlbum struct {
+	first   *tgMsg
+	caption string
+	paths   []string
+	wg      sync.WaitGroup
+	failed  atomic.Bool
+}
+
+func (t *Telegram) flushAlbum(id string) {
+	t.mu.Lock()
+	al := t.albums[id]
+	delete(t.albums, id)
+	t.mu.Unlock()
+	al.wg.Wait()
+	if !al.failed.Load() {
+		t.route(al.first, withPictures(al.caption, al.paths))
+	}
+}
+
+const pictureLine = "Скриншот: "
+
+func withPictures(caption string, paths []string) string {
+	if strings.TrimSpace(caption) == "" {
+		caption = "Посмотри на картинку."
+	}
+	return caption + "\n" + pictureLine + strings.Join(paths, "\n"+pictureLine)
+}
+
+func (t *Telegram) download(fileID, path string) error {
+	var f struct {
+		Path string `json:"file_path"`
+	}
+	if err := t.call("getFile", map[string]any{"file_id": fileID}, &f); err != nil {
+		return err
+	}
+	resp, err := t.client.Get("https://api.telegram.org/file/bot" + t.token + "/" + f.Path)
+	if err != nil {
+		return noURL(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("download: %s", resp.Status)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 20<<20)) // the Bot API gives files up to 20 MB
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(path, b, 0o600)
+}
+
+// noURL drops the address from a network error: it has the bot token in it.
+func noURL(err error) error {
+	var u *url.Error
+	if errors.As(err, &u) {
+		return u.Err
+	}
+	return err
+}
+
+// route sends the text to the agent it is meant for, or asks which one.
+func (t *Telegram) route(m *tgMsg, text string) {
+	id := ""
+	if m.ReplyTo != nil {
+		id = t.agentOf(m.ReplyTo.MessageID)
+	}
+	if id == "" {
+		id = t.addressee()
+	}
+	if id != "" {
+		go t.ownerReply(id, m.Chat.ID, tgAsk{m.MessageID, text})
+		return
+	}
+	t.hold(tgAsk{m.MessageID, text})
+	t.picker(m.Chat.ID, "Кому это отправить?")
+}
+
 func (t *Telegram) poll() {
 	offset := 0
 	for {
 		var updates []struct {
-			UpdateID int `json:"update_id"`
-			Message  *struct {
-				MessageID int    `json:"message_id"`
-				Text      string `json:"text"`
-				From      struct {
-					ID       int64  `json:"id"`
-					Username string `json:"username"`
-				} `json:"from"`
-				Chat struct {
-					ID int64 `json:"id"`
-				} `json:"chat"`
-				ReplyTo *struct {
-					MessageID int `json:"message_id"`
-				} `json:"reply_to_message"`
-			} `json:"message"`
+			UpdateID int    `json:"update_id"`
+			Message  *tgMsg `json:"message"`
 			Callback *struct {
 				ID   string `json:"id"`
 				Data string `json:"data"`
@@ -158,45 +338,8 @@ func (t *Telegram) poll() {
 				}
 				continue
 			}
-			m := u.Message
-			if m == nil || m.Text == "" {
-				continue
-			}
-			o := t.owner()
-			if o != 0 && m.From.ID != o {
-				_ = t.call("sendMessage", map[string]any{"chat_id": m.Chat.ID, "text": "Это личный бот, доступа у вас нет."}, nil)
-				continue
-			}
-			if o != 0 && m.Text == "/agents" {
-				t.hold(tgAsk{})
-				t.picker(m.Chat.ID, "Кому пишем?")
-				continue
-			}
-			if o != 0 && !strings.HasPrefix(m.Text, "/start") {
-				id := ""
-				if m.ReplyTo != nil {
-					id = t.agentOf(m.ReplyTo.MessageID)
-				}
-				if id == "" {
-					id = t.addressee()
-				}
-				if id != "" {
-					go t.ownerReply(id, m.Chat.ID, tgAsk{m.MessageID, m.Text})
-				} else {
-					t.hold(tgAsk{m.MessageID, m.Text})
-					t.picker(m.Chat.ID, "Кому это отправить?")
-				}
-				continue
-			}
-			if !strings.HasPrefix(m.Text, "/start") {
-				continue
-			}
-			was := t.owner()
-			switch owner := t.claim(m.From.ID); {
-			case m.From.ID != owner:
-				_ = t.call("sendMessage", map[string]any{"chat_id": m.Chat.ID, "text": "Этот бот уже привязан к другому аккаунту."}, nil)
-			case was != 0:
-				t.picker(m.Chat.ID, "Выбери агента, и твои сообщения пойдут ему. /agents — сменить, доска — кнопка «Агенты».")
+			if u.Message != nil {
+				t.onMessage(u.Message)
 			}
 		}
 	}

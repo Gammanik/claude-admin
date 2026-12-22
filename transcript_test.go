@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -196,9 +197,17 @@ func TestAddressee(t *testing.T) {
 	}
 }
 
-type tgFake struct{ sent []map[string]any }
+type tgFake struct {
+	mu   sync.Mutex
+	sent []map[string]any
+}
 
 func (f *tgFake) RoundTrip(r *http.Request) (*http.Response, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if r.Method == "GET" { // a file
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("pic")), Header: http.Header{}}, nil
+	}
 	var m map[string]any
 	_ = json.NewDecoder(r.Body).Decode(&m)
 	m["method"] = path.Base(r.URL.Path)
@@ -247,5 +256,47 @@ func TestTelegramReplies(t *testing.T) {
 	snap("done")
 	if last := f.sent[len(f.sent)-1]; replyTo(last) != nil {
 		t.Fatalf("must not reply to an old message: %+v", last)
+	}
+}
+
+func TestTelegramPictures(t *testing.T) {
+	f, got := &tgFake{}, make(chan string, 4)
+	tg := newTelegram("", "", t.TempDir())
+	tg.client, tg.Owner, tg.current = &http.Client{Transport: f}, 1, "a"
+	tg.deliver = func(id, text string) error { got <- id + ":" + text; return nil }
+	albumWait = 50 * time.Millisecond
+	msg := func(raw string) {
+		m := &tgMsg{}
+		if err := json.Unmarshal([]byte(raw), m); err != nil {
+			t.Fatal(err)
+		}
+		m.From.ID, m.Chat.ID = 1, 1
+		tg.onMessage(m)
+	}
+	wait := func() string {
+		select {
+		case s := <-got:
+			return s
+		case <-time.After(2 * time.Second):
+			t.Fatal("nothing delivered")
+			return ""
+		}
+	}
+	msg(`{"message_id":5,"caption":"что тут?","photo":[{"file_id":"small"},{"file_id":"big"}]}`)
+	s := wait()
+	head, file, _ := strings.Cut(s, "\n"+pictureLine)
+	if b, _ := os.ReadFile(file); head != "a:что тут?" || string(b) != "pic" {
+		t.Fatalf("one picture: %q", s)
+	}
+	msg(`{"message_id":6,"media_group_id":"g","caption":"две","photo":[{"file_id":"x"}]}`)
+	msg(`{"message_id":7,"media_group_id":"g","document":{"file_id":"y","mime_type":"image/png"}}`)
+	if s := wait(); strings.Count(s, pictureLine) != 2 || !strings.HasPrefix(s, "a:две\n") || !strings.HasSuffix(s, "-7.png") {
+		t.Fatalf("album: %q", s)
+	}
+	msg(`{"message_id":8,"voice":{"file_id":"v"}}`)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if last := f.sent[len(f.sent)-1]; !strings.Contains(last["text"].(string), "только текст и картинки") || len(got) != 0 {
+		t.Fatalf("voice: %+v", last)
 	}
 }
