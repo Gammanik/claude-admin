@@ -204,21 +204,19 @@ func (t *Telegram) poll() {
 
 func (t *Telegram) send(text string) int {
 	if owner := t.owner(); owner != 0 {
-		return t.sendTo(owner, 0, text, true)
+		return t.sendTo(owner, 0, text)
 	}
 	return 0
 }
 
 // sendTo returns the message id (0 on failure).
 // sendTo posts HTML text; replyTo ≠ 0 makes it a reply to that message.
-func (t *Telegram) sendTo(chat int64, replyTo int, text string, board bool) int {
+func (t *Telegram) sendTo(chat int64, replyTo int, text string) int {
 	msg := map[string]any{"chat_id": chat, "text": text, "parse_mode": "HTML", "link_preview_options": map[string]bool{"is_disabled": true}}
 	if replyTo != 0 {
 		msg["reply_parameters"] = map[string]any{"message_id": replyTo, "allow_sending_without_reply": true}
 	}
-	if board && t.publicURL != "" {
-		msg["reply_markup"] = map[string]any{"inline_keyboard": [][]map[string]any{{{"text": "Открыть доску", "web_app": map[string]string{"url": t.publicURL}}}}}
-	}
+
 	var res struct {
 		MessageID int `json:"message_id"`
 	}
@@ -351,7 +349,7 @@ func (t *Telegram) picker(chat int64, text string) {
 	}
 	t.mu.Unlock()
 	if len(rows) == 0 {
-		t.sendTo(chat, 0, "Агентов пока нет.", true)
+		t.sendTo(chat, 0, "Агентов пока нет.")
 		return
 	}
 	_ = t.call("sendMessage", map[string]any{"chat_id": chat, "text": text, "reply_markup": map[string]any{"inline_keyboard": rows}}, nil)
@@ -385,7 +383,7 @@ func (t *Telegram) pick(id string, chat int64) {
 		go t.ownerReply(id, chat, ask)
 		return
 	}
-	t.remember(t.sendTo(chat, 0, "✍️ Пишу агенту "+t.boldTitle(id)+"\nСледующие сообщения уйдут ему. Сменить: /agents", false), id)
+	t.remember(t.sendTo(chat, 0, "✍️ Пишу агенту "+t.boldTitle(id)+"\nСледующие сообщения уйдут ему. Сменить: /agents"), id)
 }
 
 func (t *Telegram) agentOf(msg int) string {
@@ -404,7 +402,7 @@ func (t *Telegram) ownerReply(id string, chat int64, ask tgAsk) {
 	t.saveChat()
 	t.mu.Unlock()
 	t.remember(ask.msg, id) // a reply to one's own message goes to the same agent
-	st := t.sendTo(chat, ask.msg, "⏳ "+t.boldTitle(id)+"\nпередаю…", false)
+	st := t.sendTo(chat, ask.msg, "⏳ "+t.boldTitle(id)+"\nпередаю…")
 	t.remember(st, id)
 	if err := t.deliver(id, ask.text); err != nil {
 		why := html.EscapeString(err.Error())
@@ -520,7 +518,7 @@ func (t *Telegram) OnSnapshot(agents []map[string]any) {
 			if i > 0 {
 				reply = 0
 			}
-			t.remember(t.sendTo(owner, reply, p, i == len(m.parts)-1), m.id)
+			t.remember(t.sendTo(owner, reply, p), m.id)
 		}
 	}
 }
