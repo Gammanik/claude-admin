@@ -2,8 +2,12 @@ package main
 
 import (
 	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -189,5 +193,59 @@ func TestAddressee(t *testing.T) {
 	tg.lastFrom = "b"
 	if got := tg.addressee(); got != "" {
 		t.Fatalf("another agent wrote last, must ask: %q", got)
+	}
+}
+
+type tgFake struct{ sent []map[string]any }
+
+func (f *tgFake) RoundTrip(r *http.Request) (*http.Response, error) {
+	var m map[string]any
+	_ = json.NewDecoder(r.Body).Decode(&m)
+	m["method"] = path.Base(r.URL.Path)
+	f.sent = append(f.sent, m)
+	body := `{"ok":true,"result":{"message_id":` + strconv.Itoa(100+len(f.sent)) + `}}`
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
+}
+
+// The agent's answer is a reply to the owner's message; a failed message is offered to another agent.
+func TestTelegramReplies(t *testing.T) {
+	f := &tgFake{}
+	tg := newTelegram("", "", t.TempDir())
+	tg.client, tg.Owner = &http.Client{Transport: f}, 1
+	var got []string
+	tg.deliver = func(id, text string) error {
+		got = append(got, id+":"+text)
+		if id == "a" {
+			return errUntrusted{"/x"}
+		}
+		return nil
+	}
+	snap := func(phase string) {
+		tg.OnSnapshot([]map[string]any{{"id": "a", "title": "A", "phase": "done"}, {"id": "b", "title": "B", "phase": phase, "lastMsg": ChatMsg{"agent", "ответ"}}})
+	}
+	replyTo := func(m map[string]any) any {
+		p, _ := m["reply_parameters"].(map[string]any)
+		return p["message_id"]
+	}
+	snap("done")
+	tg.ownerReply("a", 1, tgAsk{7, "вопрос"})
+	if tg.held != (tgAsk{7, "вопрос"}) {
+		t.Fatalf("not held after a failure: %+v", tg.held)
+	}
+	ask := tg.held
+	tg.ownerReply("b", 1, ask)
+	snap("thinking")
+	snap("done")
+	last := f.sent[len(f.sent)-1]
+	if last["method"] != "sendMessage" || !strings.Contains(last["text"].(string), "ответ") || replyTo(last) != 7.0 {
+		t.Fatalf("answer is not a reply to message 7: %+v", last)
+	}
+	if strings.Join(got, "|") != "a:вопрос|b:вопрос" || tg.agentOf(7) != "b" {
+		t.Fatalf("delivered %v, message 7 belongs to %q", got, tg.agentOf(7))
+	}
+	snap("thinking") // asked from the terminal this time
+	snap("done")
+	if last := f.sent[len(f.sent)-1]; replyTo(last) != nil {
+		t.Fatalf("must not reply to an old message: %+v", last)
 	}
 }

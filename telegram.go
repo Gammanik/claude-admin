@@ -39,14 +39,15 @@ type Telegram struct {
 	msgAgent  map[int]string              // bot message → agent it is about
 	current   string                      // the agent the owner's plain messages go to
 	lastFrom  string                      // the agent the bot wrote about last
-	held      string                      // the owner's message waiting for an agent to be picked
+	held      tgAsk                       // the owner's message waiting for an agent to be picked
+	asks      map[string]int              // agent → the owner's message it is answering
 	last      []map[string]any            // agents of the latest snapshot
 	chatPath  string
 	watch     map[string]*tgWatch
 }
 
 func newTelegram(token, publicURL, dataDir string) *Telegram {
-	t := &Telegram{token: token, publicURL: strings.TrimRight(publicURL, "/"), path: filepath.Join(dataDir, "telegram.json"), client: &http.Client{Timeout: 70 * time.Second}, phases: map[string]string{}, msgAgent: map[int]string{}, watch: map[string]*tgWatch{}, chatPath: filepath.Join(dataDir, "telegram-chat.json")}
+	t := &Telegram{token: token, publicURL: strings.TrimRight(publicURL, "/"), path: filepath.Join(dataDir, "telegram.json"), client: &http.Client{Timeout: 70 * time.Second}, phases: map[string]string{}, msgAgent: map[int]string{}, watch: map[string]*tgWatch{}, asks: map[string]int{}, chatPath: filepath.Join(dataDir, "telegram-chat.json")}
 	t.loadChat()
 	if raw, err := os.ReadFile(t.path); err == nil {
 		_ = json.Unmarshal(raw, t)
@@ -167,7 +168,7 @@ func (t *Telegram) poll() {
 				continue
 			}
 			if o != 0 && m.Text == "/agents" {
-				t.hold("")
+				t.hold(tgAsk{})
 				t.picker(m.Chat.ID, "Кому пишем?")
 				continue
 			}
@@ -180,9 +181,9 @@ func (t *Telegram) poll() {
 					id = t.addressee()
 				}
 				if id != "" {
-					go t.ownerReply(id, m.Chat.ID, m.Text)
+					go t.ownerReply(id, m.Chat.ID, tgAsk{m.MessageID, m.Text})
 				} else {
-					t.hold(m.Text)
+					t.hold(tgAsk{m.MessageID, m.Text})
 					t.picker(m.Chat.ID, "Кому это отправить?")
 				}
 				continue
@@ -203,14 +204,18 @@ func (t *Telegram) poll() {
 
 func (t *Telegram) send(text string) int {
 	if owner := t.owner(); owner != 0 {
-		return t.sendTo(owner, text, true)
+		return t.sendTo(owner, 0, text, true)
 	}
 	return 0
 }
 
 // sendTo returns the message id (0 on failure).
-func (t *Telegram) sendTo(chat int64, text string, board bool) int {
+// sendTo posts HTML text; replyTo ≠ 0 makes it a reply to that message.
+func (t *Telegram) sendTo(chat int64, replyTo int, text string, board bool) int {
 	msg := map[string]any{"chat_id": chat, "text": text, "parse_mode": "HTML", "link_preview_options": map[string]bool{"is_disabled": true}}
+	if replyTo != 0 {
+		msg["reply_parameters"] = map[string]any{"message_id": replyTo, "allow_sending_without_reply": true}
+	}
 	if board && t.publicURL != "" {
 		msg["reply_markup"] = map[string]any{"inline_keyboard": [][]map[string]any{{{"text": "Открыть доску", "web_app": map[string]string{"url": t.publicURL}}}}}
 	}
@@ -254,6 +259,12 @@ func stepLine(n int, tool, arg string) string {
 }
 
 // tgWatch: an agent the owner wrote to from Telegram; its steps edit one status message.
+// tgAsk: a message the owner typed in Telegram.
+type tgAsk struct {
+	msg  int
+	text string
+}
+
 type tgWatch struct {
 	chat      int64
 	msg       int
@@ -340,7 +351,7 @@ func (t *Telegram) picker(chat int64, text string) {
 	}
 	t.mu.Unlock()
 	if len(rows) == 0 {
-		t.sendTo(chat, "Агентов пока нет.", true)
+		t.sendTo(chat, 0, "Агентов пока нет.", true)
 		return
 	}
 	_ = t.call("sendMessage", map[string]any{"chat_id": chat, "text": text, "reply_markup": map[string]any{"inline_keyboard": rows}}, nil)
@@ -357,24 +368,24 @@ func (t *Telegram) addressee() string {
 	return t.current
 }
 
-func (t *Telegram) hold(text string) {
+func (t *Telegram) hold(ask tgAsk) {
 	t.mu.Lock()
-	t.held = text
+	t.held = ask
 	t.mu.Unlock()
 }
 
 func (t *Telegram) pick(id string, chat int64) {
 	t.mu.Lock()
 	t.current, t.lastFrom = id, id
-	text := t.held
-	t.held = ""
+	ask := t.held
+	t.held = tgAsk{}
 	t.saveChat()
 	t.mu.Unlock()
-	if text != "" {
-		go t.ownerReply(id, chat, text)
+	if ask.text != "" {
+		go t.ownerReply(id, chat, ask)
 		return
 	}
-	t.remember(t.sendTo(chat, "✍️ Пишу агенту "+t.boldTitle(id)+"\nСледующие сообщения уйдут ему. Сменить: /agents", false), id)
+	t.remember(t.sendTo(chat, 0, "✍️ Пишу агенту "+t.boldTitle(id)+"\nСледующие сообщения уйдут ему. Сменить: /agents", false), id)
 }
 
 func (t *Telegram) agentOf(msg int) string {
@@ -384,17 +395,18 @@ func (t *Telegram) agentOf(msg int) string {
 }
 
 // ownerReply sends the owner's Telegram reply into that agent's session and watches it work.
-func (t *Telegram) ownerReply(id string, chat int64, text string) {
+func (t *Telegram) ownerReply(id string, chat int64, ask tgAsk) {
 	if t.deliver == nil {
 		return
 	}
 	t.mu.Lock()
-	t.current, t.lastFrom, t.held = id, id, ""
+	t.current, t.lastFrom, t.held = id, id, tgAsk{}
 	t.saveChat()
 	t.mu.Unlock()
-	st := t.sendTo(chat, "⏳ "+t.boldTitle(id)+"\nпередаю…", false)
+	t.remember(ask.msg, id) // a reply to one's own message goes to the same agent
+	st := t.sendTo(chat, ask.msg, "⏳ "+t.boldTitle(id)+"\nпередаю…", false)
 	t.remember(st, id)
-	if err := t.deliver(id, text); err != nil {
+	if err := t.deliver(id, ask.text); err != nil {
 		why := html.EscapeString(err.Error())
 		var u errUntrusted
 		switch {
@@ -406,19 +418,21 @@ func (t *Telegram) ownerReply(id string, chat int64, text string) {
 			why = "Claude Code слишком долго открывал сессию. Попробуй ещё раз."
 		}
 		t.edit(chat, st, "❌ "+t.boldTitle(id)+"\nне доставлено. "+why)
-		t.hold(text)
+		t.hold(ask)
 		t.picker(chat, "Отправить это другому агенту?")
 		return
 	}
 	t.edit(chat, st, "⏳ "+t.boldTitle(id)+"\nработает…")
 	t.mu.Lock()
 	t.watch[id] = &tgWatch{chat: chat, msg: st}
+	t.asks[id] = ask.msg
 	t.mu.Unlock()
 }
 
 type tgOut struct {
 	id    string
 	parts []string // messages, HTML
+	reply int      // the owner's message this answers, 0 if it was not asked from Telegram
 }
 
 // OnSnapshot sends a message when an agent starts waiting: a permission
@@ -452,8 +466,9 @@ func (t *Telegram) OnSnapshot(agents []map[string]any) {
 			switch {
 			case phase == "done" && w.lastPhase != "":
 				edits = append(edits, ed{w.chat, w.msg, fmt.Sprintf("☑️ <b>%s</b>\nзакончил, шагов: %d", html.EscapeString(title), w.steps)})
-				out = append(out, tgOut{id, tgReport(title, asked, last)})
+				out = append(out, tgOut{id, tgReport(title, asked, last), t.asks[id]})
 				delete(t.watch, id)
+				delete(t.asks, id)
 				t.phases[id] = phase
 				continue
 			case phase == "permission" || phase == "stalled":
@@ -478,11 +493,12 @@ func (t *Telegram) OnSnapshot(agents []map[string]any) {
 					q = "\n\n<blockquote>" + html.EscapeString(firstLine(s, 600)) + "</blockquote>"
 				}
 			}
-			out = append(out, tgOut{id, []string{"✋ <b>" + html.EscapeString(title) + "</b>\nждёт твоего ответа" + tgAsked(asked) + q}})
+			out = append(out, tgOut{id, []string{"✋ <b>" + html.EscapeString(title) + "</b>\nждёт твоего ответа" + tgAsked(asked) + q}, t.asks[id]})
 		case phase == "done" && busy:
-			out = append(out, tgOut{id, tgReport(title, asked, last)})
+			out = append(out, tgOut{id, tgReport(title, asked, last), t.asks[id]})
+			delete(t.asks, id)
 		case phase == "stalled" && busy:
-			out = append(out, tgOut{id, []string{"⚠️ <b>" + html.EscapeString(title) + "</b>\nмолчит посреди хода" + tgAsked(asked)}})
+			out = append(out, tgOut{id, []string{"⚠️ <b>" + html.EscapeString(title) + "</b>\nмолчит посреди хода" + tgAsked(asked)}, t.asks[id]})
 		}
 	}
 	t.primed = true // the first snapshot only learns the current phases
@@ -500,7 +516,11 @@ func (t *Telegram) OnSnapshot(agents []map[string]any) {
 		t.lastFrom = m.id // saved together with the message below
 		t.mu.Unlock()
 		for i, p := range m.parts {
-			t.remember(t.sendTo(owner, p, i == len(m.parts)-1), m.id)
+			reply := m.reply
+			if i > 0 {
+				reply = 0
+			}
+			t.remember(t.sendTo(owner, reply, p, i == len(m.parts)-1), m.id)
 		}
 	}
 }
