@@ -169,3 +169,25 @@ func TestAsked(t *testing.T) {
 		t.Fatalf("chat %+v", s.Chat)
 	}
 }
+
+func TestHome(t *testing.T) {
+	s := newSession("/p/-Users-me-notes/x.jsonl")
+	for _, d := range []string{"/Users/me/notes", "/Users/me/notes/работа"} {
+		s.handleLine([]byte(`{"type":"user","cwd":"` + d + `","message":{"content":"a"}}`))
+	}
+	if s.Home != "/Users/me/notes" || s.CWD != "/Users/me/notes/работа" {
+		t.Fatalf("home %q cwd %q", s.Home, s.CWD)
+	}
+}
+
+func TestAddressee(t *testing.T) {
+	tg := newTelegram("", "", t.TempDir())
+	tg.current = "a"
+	if got := tg.addressee(); got != "a" {
+		t.Fatalf("nobody else wrote: %q", got)
+	}
+	tg.lastFrom = "b"
+	if got := tg.addressee(); got != "" {
+		t.Fatalf("another agent wrote last, must ask: %q", got)
+	}
+}

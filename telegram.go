@@ -38,6 +38,8 @@ type Telegram struct {
 	deliver   func(id, text string) error // owner's reply → that agent's session
 	msgAgent  map[int]string              // bot message → agent it is about
 	current   string                      // the agent the owner's plain messages go to
+	lastFrom  string                      // the agent the bot wrote about last
+	held      string                      // the owner's message waiting for an agent to be picked
 	last      []map[string]any            // agents of the latest snapshot
 	chatPath  string
 	watch     map[string]*tgWatch
@@ -165,6 +167,7 @@ func (t *Telegram) poll() {
 				continue
 			}
 			if o != 0 && m.Text == "/agents" {
+				t.hold("")
 				t.picker(m.Chat.ID, "Кому пишем?")
 				continue
 			}
@@ -174,14 +177,13 @@ func (t *Telegram) poll() {
 					id = t.agentOf(m.ReplyTo.MessageID)
 				}
 				if id == "" {
-					t.mu.Lock()
-					id = t.current
-					t.mu.Unlock()
+					id = t.addressee()
 				}
 				if id != "" {
 					go t.ownerReply(id, m.Chat.ID, m.Text)
 				} else {
-					t.picker(m.Chat.ID, "Кому это отправить? Выбери агента, дальше сообщения пойдут ему (/agents — сменить).")
+					t.hold(m.Text)
+					t.picker(m.Chat.ID, "Кому это отправить?")
 				}
 				continue
 			}
@@ -278,6 +280,7 @@ func (t *Telegram) loadChat() {
 	var f struct {
 		Msgs    map[string]string `json:"msgs"`
 		Current string            `json:"current"`
+		From    string            `json:"lastFrom"`
 	}
 	if raw, err := os.ReadFile(t.chatPath); err == nil && json.Unmarshal(raw, &f) == nil {
 		for k, v := range f.Msgs {
@@ -285,7 +288,7 @@ func (t *Telegram) loadChat() {
 				t.msgAgent[n] = v
 			}
 		}
-		t.current = f.Current
+		t.current, t.lastFrom = f.Current, f.From
 	}
 }
 
@@ -294,7 +297,7 @@ func (t *Telegram) saveChat() { // under t.mu
 	for k, v := range t.msgAgent {
 		msgs[strconv.Itoa(k)] = v
 	}
-	raw, _ := json.Marshal(map[string]any{"msgs": msgs, "current": t.current})
+	raw, _ := json.Marshal(map[string]any{"msgs": msgs, "current": t.current, "lastFrom": t.lastFrom})
 	_ = os.WriteFile(t.chatPath, raw, 0o600)
 }
 
@@ -343,11 +346,34 @@ func (t *Telegram) picker(chat int64, text string) {
 	_ = t.call("sendMessage", map[string]any{"chat_id": chat, "text": text, "reply_markup": map[string]any{"inline_keyboard": rows}}, nil)
 }
 
+// addressee of a message that is not a reply: the picked agent, unless another one has
+// written since. Then the owner most likely means the other one, so ask instead of guessing.
+func (t *Telegram) addressee() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.lastFrom != "" && t.lastFrom != t.current {
+		return ""
+	}
+	return t.current
+}
+
+func (t *Telegram) hold(text string) {
+	t.mu.Lock()
+	t.held = text
+	t.mu.Unlock()
+}
+
 func (t *Telegram) pick(id string, chat int64) {
 	t.mu.Lock()
-	t.current = id
+	t.current, t.lastFrom = id, id
+	text := t.held
+	t.held = ""
 	t.saveChat()
 	t.mu.Unlock()
+	if text != "" {
+		go t.ownerReply(id, chat, text)
+		return
+	}
 	t.remember(t.sendTo(chat, "✍️ Пишу агенту "+t.boldTitle(id)+"\nСледующие сообщения уйдут ему. Сменить: /agents", false), id)
 }
 
@@ -363,13 +389,25 @@ func (t *Telegram) ownerReply(id string, chat int64, text string) {
 		return
 	}
 	t.mu.Lock()
-	t.current = id
+	t.current, t.lastFrom, t.held = id, id, ""
 	t.saveChat()
 	t.mu.Unlock()
 	st := t.sendTo(chat, "⏳ "+t.boldTitle(id)+"\nпередаю…", false)
 	t.remember(st, id)
 	if err := t.deliver(id, text); err != nil {
-		t.edit(chat, st, "❌ "+t.boldTitle(id)+"\nне доставлено: "+html.EscapeString(err.Error()))
+		why := html.EscapeString(err.Error())
+		var u errUntrusted
+		switch {
+		case errors.As(err, &u):
+			why = "Claude Code ещё не разрешено работать в его папке. Один раз выполни в терминале и согласись:\n<pre>" + html.EscapeString(u.cmd()) + "</pre>"
+		case errors.Is(err, errInTerminal):
+			why = "Он открыт в терминале, ответь ему там."
+		case errors.Is(err, errSlow):
+			why = "Claude Code слишком долго открывал сессию. Попробуй ещё раз."
+		}
+		t.edit(chat, st, "❌ "+t.boldTitle(id)+"\nне доставлено. "+why)
+		t.hold(text)
+		t.picker(chat, "Отправить это другому агенту?")
 		return
 	}
 	t.edit(chat, st, "⏳ "+t.boldTitle(id)+"\nработает…")
@@ -458,6 +496,9 @@ func (t *Telegram) OnSnapshot(agents []map[string]any) {
 		return
 	}
 	for _, m := range out {
+		t.mu.Lock()
+		t.lastFrom = m.id // saved together with the message below
+		t.mu.Unlock()
 		for i, p := range m.parts {
 			t.remember(t.sendTo(owner, p, i == len(m.parts)-1), m.id)
 		}

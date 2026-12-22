@@ -51,6 +51,7 @@ type Session struct {
 	modTime time.Time
 
 	CWD, Branch, Model string
+	Home               string // where the session was started: Claude Code resumes it only from there
 	AITitle, Summary   string
 	FirstPrompt        string
 	Asked              []string // what the user wrote in the current turn, mid-turn messages included
@@ -204,6 +205,9 @@ func (s *Session) handleLine(b []byte) {
 	}
 	if l.CWD != "" {
 		s.CWD = l.CWD
+		if s.Home == "" || notAlnum.ReplaceAllString(l.CWD, "-") == filepath.Base(filepath.Dir(s.Path)) {
+			s.Home = l.CWD
+		}
 	}
 	if l.GitBranch != "" {
 		s.Branch = l.GitBranch
@@ -344,6 +348,9 @@ func (s *Session) handleUser(content json.RawMessage) {
 		}
 	}
 }
+
+// Claude Code names a project folder after its path, with every other character turned into "-".
+var notAlnum = regexp.MustCompile(`[^a-zA-Z0-9]`)
 
 var pastedTag = regexp.MustCompile(`</?pasted_content[^>]*>\n?`)
 

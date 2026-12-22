@@ -333,7 +333,7 @@ func (st *Store) Agents() []map[string]any {
 			"secAgo":    int(now.Sub(last).Seconds()),
 			"reasoning": s.Reasoning, "lastMsg": lastMsg, "chat": chat, "asked": s.Asked,
 			"prs": enrichPRs(s.PRs), "todos": s.Todos, "todosDone": done, "todosTotal": total,
-			"resume": "cd " + shellQuote(s.CWD) + " && claude --resume " + s.ID,
+			"resume": "cd " + shellQuote(s.Home) + " && claude --resume " + s.ID,
 			"live":   true,
 		}
 		out = append(out, a)

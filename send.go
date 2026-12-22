@@ -26,6 +26,14 @@ import (
 	"time"
 )
 
+// errUntrusted: only the user may tell Claude Code that a folder is safe to work in.
+type errUntrusted struct{ dir string }
+
+func (e errUntrusted) cmd() string { return "cd " + shellQuote(e.dir) + " && claude" }
+func (e errUntrusted) Error() string {
+	return "Claude Code does not trust this folder yet, nothing was sent. Run once in a terminal, accept the question, then send again: " + e.cmd()
+}
+
 var errInTerminal = errors.New("this session is open in a terminal: type there")
 
 type cliSession struct {
@@ -175,6 +183,9 @@ func deliver(sessionID, cwd, text string) error {
 		return errInTerminal
 	}
 	if out, err := claudeCmd(ctx, cwd, "--bg", "--resume", sessionID, text).CombinedOutput(); err != nil {
+		if strings.Contains(string(out), "Workspace not trusted") {
+			return errUntrusted{cwd}
+		}
 		return errors.New("claude --bg --resume: " + strings.TrimSpace(err.Error()+" "+string(out)))
 	}
 	return nil
@@ -185,7 +196,7 @@ func (st *Store) sessionFiles(id string) (cwd, transcript string, ok bool) {
 	defer st.mu.Unlock()
 	for path, s := range st.sessions {
 		if s.ID == id {
-			return s.CWD, path, true
+			return s.Home, path, true
 		}
 	}
 	return "", "", false

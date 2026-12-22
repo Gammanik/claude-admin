@@ -90,6 +90,7 @@ With `--tg-bot-token` the Telegram bot:
 
 - binds to the first account that sends `/start` and ignores everyone else;
 - sends a message when an agent needs you, finishes a turn or stalls;
-- forwards your replies to the agent you picked (`/agents`) or whose message you reply to;
+- forwards your message to the agent whose message you reply to, or to the one you picked
+  (`/agents`); if another agent has written since, or delivery fails, it asks whom to send to;
 - signs the Mini App in by checking Telegram's signature on `initData` (HMAC with the bot token,
   at most 24 h old) and then sets the same cookie as the token link.
