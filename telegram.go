@@ -11,7 +11,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"html"
 	"log"
 	"net/http"
 	"net/url"
@@ -39,7 +41,6 @@ type Telegram struct {
 	last      []map[string]any            // agents of the latest snapshot
 	chatPath  string
 	watch     map[string]*tgWatch
-	noKeyAt   time.Time
 }
 
 func newTelegram(token, publicURL, dataDir string) *Telegram {
@@ -207,14 +208,22 @@ func (t *Telegram) send(text string) int {
 
 // sendTo returns the message id (0 on failure).
 func (t *Telegram) sendTo(chat int64, text string, board bool) int {
-	msg := map[string]any{"chat_id": chat, "text": text}
+	msg := map[string]any{"chat_id": chat, "text": text, "parse_mode": "HTML", "link_preview_options": map[string]bool{"is_disabled": true}}
 	if board && t.publicURL != "" {
 		msg["reply_markup"] = map[string]any{"inline_keyboard": [][]map[string]any{{{"text": "Открыть доску", "web_app": map[string]string{"url": t.publicURL}}}}}
 	}
 	var res struct {
 		MessageID int `json:"message_id"`
 	}
-	if err := t.call("sendMessage", msg, &res); err != nil {
+	err := t.call("sendMessage", msg, &res)
+	var refused *tgError
+	if errors.As(err, &refused) { // markup Telegram does not accept: the words still have to arrive
+		log.Printf("telegram: %v, sending as plain text", err)
+		delete(msg, "parse_mode")
+		msg["text"] = tgPlain(text)
+		err = t.call("sendMessage", msg, &res)
+	}
+	if err != nil {
 		log.Printf("telegram: %v", err)
 	}
 	return res.MessageID
@@ -222,21 +231,11 @@ func (t *Telegram) sendTo(chat int64, text string, board bool) int {
 
 func (t *Telegram) edit(chat int64, msg int, text string) {
 	if msg != 0 {
-		_ = t.call("editMessageText", map[string]any{"chat_id": chat, "message_id": msg, "text": text}, nil)
+		_ = t.call("editMessageText", map[string]any{"chat_id": chat, "message_id": msg, "text": text, "parse_mode": "HTML"}, nil)
 	}
 }
 
 // sendLong splits a long answer into Telegram-sized messages.
-func (t *Telegram) sendLong(chat int64, text string) int {
-	last := 0
-	for r := []rune(text); len(r) > 0; {
-		n := min(len(r), 4000)
-		last = t.sendTo(chat, string(r[:n]), false)
-		r = r[n:]
-	}
-	return last
-}
-
 var toolIcon = map[string]string{"Bash": "💻", "Read": "📖", "Write": "✏️", "Edit": "✏️", "MultiEdit": "✏️", "NotebookEdit": "✏️",
 	"Grep": "🔎", "Glob": "🔎", "WebSearch": "🌐", "WebFetch": "🌐", "Task": "🤝", "Agent": "🤝", "TodoWrite": "📝"}
 
@@ -245,9 +244,9 @@ func stepLine(n int, tool, arg string) string {
 	if ic == "" {
 		ic = "🔧"
 	}
-	line := fmt.Sprintf("⚙️ шаг %d · %s %s", n, ic, tool)
+	line := fmt.Sprintf("шаг %d · %s %s", n, ic, html.EscapeString(tool))
 	if arg != "" {
-		line += " · " + firstLine(arg, 120)
+		line += "\n<code>" + html.EscapeString(firstLine(arg, 120)) + "</code>"
 	}
 	return line
 }
@@ -299,6 +298,10 @@ func (t *Telegram) saveChat() { // under t.mu
 	_ = os.WriteFile(t.chatPath, raw, 0o600)
 }
 
+func (t *Telegram) boldTitle(id string) string {
+	return "<b>" + html.EscapeString(t.titleOf(id)) + "</b>"
+}
+
 func (t *Telegram) titleOf(id string) string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -345,7 +348,7 @@ func (t *Telegram) pick(id string, chat int64) {
 	t.current = id
 	t.saveChat()
 	t.mu.Unlock()
-	t.remember(t.sendTo(chat, "✍️ Пишу агенту «"+t.titleOf(id)+"». Следующие сообщения уйдут ему, /agents — сменить.", false), id)
+	t.remember(t.sendTo(chat, "✍️ Пишу агенту "+t.boldTitle(id)+"\nСледующие сообщения уйдут ему. Сменить: /agents", false), id)
 }
 
 func (t *Telegram) agentOf(msg int) string {
@@ -363,21 +366,21 @@ func (t *Telegram) ownerReply(id string, chat int64, text string) {
 	t.current = id
 	t.saveChat()
 	t.mu.Unlock()
-	st := t.sendTo(chat, "⏳ → «"+t.titleOf(id)+"»: передаю…", false)
+	st := t.sendTo(chat, "⏳ "+t.boldTitle(id)+"\nпередаю…", false)
 	t.remember(st, id)
 	if err := t.deliver(id, text); err != nil {
-		t.edit(chat, st, "Не доставлено: "+err.Error())
+		t.edit(chat, st, "❌ "+t.boldTitle(id)+"\nне доставлено: "+html.EscapeString(err.Error()))
 		return
 	}
-	t.edit(chat, st, "⏳ «"+t.titleOf(id)+"» работает…")
+	t.edit(chat, st, "⏳ "+t.boldTitle(id)+"\nработает…")
 	t.mu.Lock()
 	t.watch[id] = &tgWatch{chat: chat, msg: st}
 	t.mu.Unlock()
 }
 
 type tgOut struct {
-	id, text string
-	long     bool
+	id    string
+	parts []string // messages, HTML
 }
 
 // OnSnapshot sends a message when an agent starts waiting: a permission
@@ -409,8 +412,8 @@ func (t *Telegram) OnSnapshot(agents []map[string]any) {
 			}
 			switch {
 			case phase == "done" && w.lastPhase != "":
-				edits = append(edits, ed{w.chat, w.msg, fmt.Sprintf("✓ %s · готово, шагов: %d", title, w.steps)})
-				out = append(out, tgOut{id, last, true})
+				edits = append(edits, ed{w.chat, w.msg, fmt.Sprintf("☑️ <b>%s</b>\nзакончил, шагов: %d", html.EscapeString(title), w.steps)})
+				out = append(out, tgOut{id, tgReport(title, last)})
 				delete(t.watch, id)
 				t.phases[id] = phase
 				continue
@@ -419,7 +422,7 @@ func (t *Telegram) OnSnapshot(agents []map[string]any) {
 			case tool != "" && tool+"\x00"+arg != w.tool:
 				w.tool = tool + "\x00" + arg
 				w.steps++
-				edits = append(edits, ed{w.chat, w.msg, title + "\n" + stepLine(w.steps, tool, arg)})
+				edits = append(edits, ed{w.chat, w.msg, "⚙️ <b>" + html.EscapeString(title) + "</b>\n" + stepLine(w.steps, tool, arg)})
 			}
 		}
 		prev, seen := t.phases[id]
@@ -432,16 +435,15 @@ func (t *Telegram) OnSnapshot(agents []map[string]any) {
 		case phase == "permission":
 			q := ""
 			if p, ok := a["pending"].(map[string]any); ok {
-				q, _ = p["question"].(string)
+				if s, _ := p["question"].(string); s != "" {
+					q = "\n\n<blockquote>" + html.EscapeString(firstLine(s, 600)) + "</blockquote>"
+				}
 			}
-			out = append(out, tgOut{id, "✋ " + title + "\n" + q, false})
+			out = append(out, tgOut{id, []string{"✋ <b>" + html.EscapeString(title) + "</b>\nждёт твоего ответа" + q}})
 		case phase == "done" && busy:
-			if r := []rune(last); len(r) > 600 {
-				last = string(r[:600]) + "…"
-			}
-			out = append(out, tgOut{id, "✓ " + title + " — твой ход\n" + last, false})
+			out = append(out, tgOut{id, tgReport(title, last)})
 		case phase == "stalled" && busy:
-			out = append(out, tgOut{id, "⚠ " + title + " — молчит посреди хода", false})
+			out = append(out, tgOut{id, []string{"⚠️ <b>" + html.EscapeString(title) + "</b>\nмолчит посреди хода"}})
 		}
 	}
 	t.primed = true // the first snapshot only learns the current phases
@@ -451,14 +453,12 @@ func (t *Telegram) OnSnapshot(agents []map[string]any) {
 	for _, e := range edits {
 		t.edit(e.chat, e.msg, e.text)
 	}
+	if owner == 0 {
+		return
+	}
 	for _, m := range out {
-		if m.long {
-			if m.text == "" {
-				m.text = "(агент ничего не написал)"
-			}
-			t.remember(t.sendLong(owner, m.text), m.id)
-		} else {
-			t.remember(t.send(m.text), m.id)
+		for i, p := range m.parts {
+			t.remember(t.sendTo(owner, p, i == len(m.parts)-1), m.id)
 		}
 	}
 }

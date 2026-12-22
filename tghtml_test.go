@@ -1,0 +1,30 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestTgHTML(t *testing.T) {
+	for in, want := range map[string]string{
+		"**жирный** и `a<b **x**`":      "<b>жирный</b> и <code>a&lt;b **x**</code>",
+		"[док](https://x.io/a?b=1&c=2)": `<a href="https://x.io/a?b=1&amp;c=2">док</a>`,
+		"## Итог\n\n\n- раз\n- два":     "<b>Итог</b>\n\n• раз\n• два",
+		"```go\nif a < b {}\n```":       "<pre>if a &lt; b {}</pre>",
+		"| a | b |\n|---|---|\nпосле":   "<pre>| a | b |\n|---|---|</pre>\nпосле",
+	} {
+		if got := tgHTML(in); got != want {
+			t.Errorf("%q:\n got %q\nwant %q", in, got, want)
+		}
+	}
+	r := tgReport("a<b", "Начало.\n\n- пункт\n\nresult: Готово **всё**")
+	if len(r) != 1 || !strings.HasPrefix(r[0], "✅ <b>a&lt;b</b>\nтвой ход\n\nГотово <b>всё</b>\n\n<blockquote expandable>Начало.") {
+		t.Errorf("report: %q", r)
+	}
+	long := "```\n" + strings.Repeat("строка кода\n", 900) + "```\nконец"
+	for _, c := range tgChunks(long, 3000) {
+		if len([]rune(c)) > 3020 || strings.Count(c, "```")%2 != 0 {
+			t.Errorf("bad chunk: %d runes, %d fences", len([]rune(c)), strings.Count(c, "```"))
+		}
+	}
+}

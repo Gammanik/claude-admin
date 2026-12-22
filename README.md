@@ -4,7 +4,7 @@
 which one is working, which one is waiting for you and what each of them just did, then
 answer any of them from the browser, your phone or Telegram.
 
-![Topics: agents grouped by project, the open agent's chat on the right](docs/img/topics.jpg)
+![Ten terminals become one board with live status; answering an agent from the board and from Telegram](docs/img/demo.gif)
 
 One Go binary, no dependencies, no database, nothing to sign up for. It reads what Claude Code
 already writes to `~/.claude` and serves a live board on `127.0.0.1`.
@@ -39,6 +39,8 @@ one is quietly looping. Terminal tabs don't tell you which is which. suparagent 
 | **Phone** | A token link or a Telegram Mini App; works as a home-screen app. |
 | **Telegram** | Notifications when an agent needs you or finishes; reply in the chat, `/agents` to pick whom you talk to. |
 | **Themes** | dark, light, beige (`t`). |
+
+![Topics: agents grouped by project, the open agent's chat on the right](docs/img/topics.jpg)
 
 ![Board: every agent as a card with its last step](docs/img/board.jpg)
 

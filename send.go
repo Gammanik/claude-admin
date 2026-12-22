@@ -81,19 +81,24 @@ const attachScript = `
 set stty_init "rows 50 cols 200"
 log_user 0
 spawn claude attach $env(SA_ID)
-expect -timeout 20 "agents" {} eof { exit 3 }
+expect -timeout 40 "agents" {} eof { exit 3 } timeout { exit 4 }
 set timeout 1
 set end [expr {[clock milliseconds] + 3000}]
 expect -re ".+" { if {[clock milliseconds] < $end} exp_continue } timeout {}
 send -- "\x1b\[200~"
 send -- $env(SA_MSG)
 send -- "\x1b\[201~"
+expect -timeout 1 -re ".+" {} timeout {}
 sleep 0.5
 send -- "\r"
-sleep 1.5
-close
-wait
+set end [expr {[clock milliseconds] + 1500}]
+expect -re ".+" { if {[clock milliseconds] < $end} exp_continue } timeout {}
+catch { close }
+catch { wait -nowait }
 `
+
+// Claude Code usually opens a session in 0.1 s, but has been seen taking almost a minute.
+var errSlow = errors.New("Claude Code did not open the session in time, nothing was sent: try again")
 
 var errNotDelivered = errors.New("the session did not take the message (nothing in its transcript): check it and send again")
 
@@ -103,7 +108,14 @@ func sendToSession(sessionID, cwd, transcript, text string) error {
 		from = fi.Size()
 	}
 	for try := 0; try < 2; try++ { // a busy session now and then drops the pasted text: one more go
-		if err := deliver(sessionID, cwd, text); err != nil {
+		err := deliver(sessionID, cwd, text)
+		if errors.Is(err, errSlow) { // nothing was typed yet, so typing again cannot double it
+			if try == 1 {
+				return err
+			}
+			continue
+		}
+		if err != nil {
 			return err
 		}
 		if waitInTranscript(transcript, from, text, 12*time.Second) {
@@ -150,7 +162,11 @@ func deliver(sessionID, cwd, text string) error {
 		c := exec.CommandContext(ctx, "expect", "-c", attachScript)
 		c.Env = append(cleanEnv(), "SA_ID="+cs.ID, "SA_MSG="+text)
 		c.Dir = cwd
-		if out, err := c.CombinedOutput(); err != nil {
+		out, err := c.CombinedOutput()
+		if c.ProcessState != nil && c.ProcessState.ExitCode() == 4 {
+			return errSlow
+		}
+		if err != nil {
 			return errors.New("claude attach: " + strings.TrimSpace(err.Error()+" "+string(out)))
 		}
 		return nil
