@@ -26,6 +26,17 @@ import (
 	"time"
 )
 
+var (
+	errUnknown        = errors.New("unknown session")
+	errWaiting        = errors.New("the agent is waiting for a permission answer: answer it in the session")
+	errInTerminal     = errors.New("this session is open in a terminal: type there")
+	errStopInTerminal = errors.New("this session is open in a terminal: stop it there")
+	errNotRunning     = errors.New("not running")
+	// Claude Code usually opens a session in 0.1 s, but has been seen taking almost a minute.
+	errSlow         = errors.New("Claude Code did not open the session in time, nothing was sent: try again")
+	errNotDelivered = errors.New("the session did not take the message (nothing in its transcript): check it and send again")
+)
+
 // errUntrusted: only the user may tell Claude Code that a folder is safe to work in.
 type errUntrusted struct{ dir string }
 
@@ -34,7 +45,27 @@ func (e errUntrusted) Error() string {
 	return "Claude Code does not trust this folder yet, nothing was sent. Run once in a terminal, accept the question, then send again: " + e.cmd()
 }
 
-var errInTerminal = errors.New("this session is open in a terminal: type there")
+// Send types text into a session, unless the agent waits for a permission answer there.
+func (st *Store) Send(id, text string) error {
+	cwd, transcript, ok := st.sessionFiles(id)
+	if !ok {
+		return errUnknown
+	}
+	for _, a := range st.Agents() {
+		if a.ID == id && a.Pending != nil {
+			return errWaiting
+		}
+	}
+	return sendToSession(id, cwd, transcript, text)
+}
+
+// Stop interrupts a background session (`claude stop`; its conversation stays and a message resumes it).
+func (st *Store) Stop(id string) error {
+	if _, _, ok := st.sessionFiles(id); !ok {
+		return errUnknown
+	}
+	return stopSession(id)
+}
 
 type cliSession struct {
 	ID        string `json:"id"`
@@ -104,11 +135,6 @@ expect -re ".+" { if {[clock milliseconds] < $end} exp_continue } timeout {}
 catch { close }
 catch { wait -nowait }
 `
-
-// Claude Code usually opens a session in 0.1 s, but has been seen taking almost a minute.
-var errSlow = errors.New("Claude Code did not open the session in time, nothing was sent: try again")
-
-var errNotDelivered = errors.New("the session did not take the message (nothing in its transcript): check it and send again")
 
 func sendToSession(sessionID, cwd, transcript, text string) error {
 	var from int64
@@ -191,27 +217,13 @@ func deliver(sessionID, cwd, text string) error {
 	return nil
 }
 
-func (st *Store) sessionFiles(id string) (cwd, transcript string, ok bool) {
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	for path, s := range st.sessions {
-		if s.ID == id {
-			return s.Home, path, true
-		}
-	}
-	return "", "", false
-}
-
-var errNotRunning = errors.New("not running")
-
-// stopSession interrupts a background session (`claude stop`; its conversation stays and a message resumes it).
 func stopSession(sessionID string) error {
 	cs, err := findCLISession(sessionID)
 	if err != nil {
 		return err
 	}
 	if cs != nil && cs.Kind != "background" && cs.PID != 0 {
-		return errors.New("this session is open in a terminal: stop it there")
+		return errStopInTerminal
 	}
 	if cs == nil || cs.Kind != "background" {
 		return errNotRunning

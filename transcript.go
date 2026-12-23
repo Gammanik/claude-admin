@@ -389,6 +389,22 @@ func (s *Session) pushReasoning(line string) {
 	}
 }
 
+// lastSeen is the time of the last transcript line, or of the file when lines carry no time.
+func (s *Session) lastSeen() time.Time {
+	if s.LastTS.IsZero() {
+		return s.modTime
+	}
+	return s.LastTS
+}
+
+func (s *Session) contextPct() int {
+	window := int64(200_000)
+	if strings.Contains(strings.ToLower(s.Model), "1m") || s.lastCtx > window {
+		window = 1_000_000
+	}
+	return int(s.lastCtx * 100 / window)
+}
+
 func (s *Session) Usage() usage {
 	var t usage
 	for _, u := range s.msgUsage {
