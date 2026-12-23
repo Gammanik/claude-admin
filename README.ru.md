@@ -3,7 +3,7 @@
 **Один экран для всех агентов Claude Code.** Видно, кто работает, а кто ждёт вас, и ответить
 можно из браузера, с телефона или в Telegram.
 
-![Десять терминалов складываются в одну доску со статусами; ответ агенту с доски и из Telegram](docs/img/demo.ru.gif)
+<img src="docs/img/demo.ru.gif" width="480" alt="Десять терминалов складываются в одну доску со статусами; ответ агенту с доски и из Telegram">
 
 [English](README.md) · [Как устроено](docs/ARCHITECTURE.md)
 
@@ -23,7 +23,7 @@
 
 ```bash
 git clone https://github.com/Gammanik/claude-admin && cd claude-admin
-make install          # соберёт в ~/.local/bin и добавит хуки в ~/.claude/settings.json (с бэкапом)
+make install          # соберёт в ~/.local/bin, добавит хуки Claude Code
 suparagent --open     # http://127.0.0.1:4317
 ```
 

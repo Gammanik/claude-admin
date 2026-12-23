@@ -3,7 +3,7 @@
 **One screen for all your Claude Code agents.** See which one is working, which one is waiting
 for you, and answer it from the browser, your phone or Telegram.
 
-![Ten terminals become one board with live status; answering an agent from the board and from Telegram](docs/img/demo.gif)
+<img src="docs/img/demo.gif" width="480" alt="Ten terminals become one board with live status; answering an agent from the board and from Telegram">
 
 [Русская версия](README.ru.md) · [How it works](docs/ARCHITECTURE.md)
 
@@ -22,7 +22,7 @@ Needs macOS or Linux, Go 1.22+, Claude Code and `expect` (macOS has it).
 
 ```bash
 git clone https://github.com/Gammanik/claude-admin && cd claude-admin
-make install          # builds into ~/.local/bin, adds hooks to ~/.claude/settings.json (with a backup)
+make install          # builds into ~/.local/bin, adds Claude Code hooks
 suparagent --open     # http://127.0.0.1:4317
 ```
 
