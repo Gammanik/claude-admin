@@ -19,13 +19,16 @@
 
 ## Установка
 
-Нужны macOS или Linux, Go 1.22+, Claude Code и `expect` (в macOS он есть).
+Нужны macOS или Linux, Claude Code и `expect` (в macOS он есть).
 
 ```bash
-git clone https://github.com/Gammanik/claude-admin && cd claude-admin
-make install          # соберёт в ~/.local/bin, добавит хуки Claude Code
-suparagent --open     # http://127.0.0.1:4317
+curl -L "https://github.com/Gammanik/claude-admin/releases/latest/download/suparagent-$(uname -s | tr A-Z a-z)-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz suparagent
+mkdir -p ~/.local/bin && mv suparagent ~/.local/bin/
+~/.local/bin/suparagent install-hooks --write   # добавит хуки Claude Code, старые настройки сохранит
+~/.local/bin/suparagent --open                  # http://127.0.0.1:4317
 ```
+
+Из исходников, с Go 1.22+: склонируйте репозиторий и выполните `make install`.
 
 Чтобы писать агентам с доски, запускайте их так: `claude --bg "задача"`. Сессии, открытые в
 терминале, на доске только для чтения. Все флаги: `suparagent serve --help`.

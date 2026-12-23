@@ -18,13 +18,16 @@ for you, and answer it from the browser, your phone or Telegram.
 
 ## Install
 
-Needs macOS or Linux, Go 1.22+, Claude Code and `expect` (macOS has it).
+Needs macOS or Linux, Claude Code and `expect` (macOS has it).
 
 ```bash
-git clone https://github.com/Gammanik/claude-admin && cd claude-admin
-make install          # builds into ~/.local/bin, adds Claude Code hooks
-suparagent --open     # http://127.0.0.1:4317
+curl -L "https://github.com/Gammanik/claude-admin/releases/latest/download/suparagent-$(uname -s | tr A-Z a-z)-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz suparagent
+mkdir -p ~/.local/bin && mv suparagent ~/.local/bin/
+~/.local/bin/suparagent install-hooks --write   # adds Claude Code hooks, keeps a backup
+~/.local/bin/suparagent --open                  # http://127.0.0.1:4317
 ```
+
+From source, with Go 1.22+: clone the repository and run `make install`.
 
 Start agents with `claude --bg "task"` to write to them from the board. Sessions open in a
 terminal are read-only there. All flags: `suparagent serve --help`.
