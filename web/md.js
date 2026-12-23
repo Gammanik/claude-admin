@@ -10,7 +10,7 @@
   /* bare http(s) addresses, minus trailing punctuation */
   const URL_RE = /\bhttps?:\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]}]/g;
   const link = (u, text) => '<a href="' + u.replace(/"/g, "%22") + '" target="_blank" rel="noopener">' + (text || u) + "</a>";
-  function inline(s, repo) {
+  function inline(s) {
     s = esc(s);
     /* links and code are set aside first, so emphasis and #NN never reach into them */
     const kept = [], keep = (h) => "\u0000" + (kept.push(h) - 1) + "\u0000";
@@ -31,7 +31,7 @@
     out.push(String(t || "").slice(last));
     return out;
   };
-  window.mdToHtml = function (src, repo) {
+  window.mdToHtml = function (src) {
     if (!src) return "";
     const lines = src.replace(/\r/g, "").split("\n");
     let html = "", i = 0, listType = null;
@@ -50,16 +50,16 @@
       }
       if (/^\s*$/.test(ln)) { closeList(); i++; continue; }
       let m;
-      if ((m = ln.match(/^(#{1,4})\s+(.*)$/))) { closeList(); html += "<h" + m[1].length + ">" + inline(m[2], repo) + "</h" + m[1].length + ">"; i++; continue; }
+      if ((m = ln.match(/^(#{1,4})\s+(.*)$/))) { closeList(); html += "<h" + m[1].length + ">" + inline(m[2]) + "</h" + m[1].length + ">"; i++; continue; }
       if (/^\s*(-{3,}|\*{3,})\s*$/.test(ln)) { closeList(); html += "<hr>"; i++; continue; }
-      if ((m = ln.match(/^\s*>\s?(.*)$/))) { closeList(); html += "<blockquote>" + inline(m[1], repo) + "</blockquote>"; i++; continue; }
+      if ((m = ln.match(/^\s*>\s?(.*)$/))) { closeList(); html += "<blockquote>" + inline(m[1]) + "</blockquote>"; i++; continue; }
       if ((m = ln.match(/^\s*[-*+]\s+(.*)$/))) {
         if (listType !== "ul") { closeList(); html += "<ul>"; listType = "ul"; }
-        html += "<li>" + inline(m[1], repo) + "</li>"; i++; continue;
+        html += "<li>" + inline(m[1]) + "</li>"; i++; continue;
       }
       if ((m = ln.match(/^\s*\d+\.\s+(.*)$/))) {
         if (listType !== "ol") { closeList(); html += "<ol>"; listType = "ol"; }
-        html += "<li>" + inline(m[1], repo) + "</li>"; i++; continue;
+        html += "<li>" + inline(m[1]) + "</li>"; i++; continue;
       }
       // paragraph (gather consecutive plain lines)
       closeList();
@@ -68,7 +68,7 @@
       while (i < lines.length && !/^\s*$/.test(lines[i]) && !/^(#{1,4}\s|```|\s*>|\s*[-*+]\s|\s*\d+\.\s)/.test(lines[i])) {
         para.push(lines[i]); i++;
       }
-      html += "<p>" + para.map(function(l){return inline(l, repo);}).join("<br>") + "</p>";
+      html += "<p>" + para.map(function(l){return inline(l);}).join("<br>") + "</p>";
     }
     closeList();
     return html;

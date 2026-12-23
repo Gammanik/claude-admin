@@ -1,66 +1,12 @@
 /* ============================================================
-   agents-admin — agent detail page (separate route)
+   suparagent — agent page: conversation, answers, composer
    ============================================================ */
 (function () {
 const { useState, useEffect, useRef, useMemo, useCallback } = React;
-const Avatar = window.Avatar, Battery = window.Battery, ReasoningStream = window.ReasoningStream, Sparkle = window.Sparkle;
-const statusMeta = window.statusMeta, hasReasoning = window.hasReasoning, PRList = window.PRList, ClaudeStatus = window.ClaudeStatus;
-const fmtAgo = window.fmtAgo, fmtTok = window.fmtTok, mdToHtml = window.mdToHtml, GitIcon = window.GitIcon, MD = window.MD;
-
-const REPLIES = [
-  "Got it — folding that into the current branch now. I'll report back when it's ready for review.",
-  "Understood. Applying that and re-running the checks.",
-  "Makes sense. On it — بإذن الله this should be quick.",
-  "Noted. I'll rework that section and push an update to the PR.",
-];
-
-/* what the agent "does" after you reply — reasoning + a result message */
-function slugify(s) {
-  return (s || "").toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().split(/\s+/).slice(0, 4).join("-").slice(0, 28) || "task";
-}
-function actFromReply(base, text) {
-  const t = text.toLowerCase().trim();
-  // a brand-new agent: greet back fast, or pick up a real task and start working
-  if (base.fresh) {
-    if (/^(hi|hey|hello|yo|salam|سلام|assalam|hallo|thanks|thank you|ok|okay)\b/.test(t) || t.length <= 6) return {
-      pool: ["…"],
-      result: "Hi! I'm ready when you are — tell me the task and which repo, and I'll scope a branch.",
-      quick: true,
-    };
-    const branch = "feat/" + slugify(text);
-    return {
-      pool: [
-        "Reading the task and picking the smallest first slice.",
-        "$ git checkout -b " + branch,
-        "Scaffolding the module and a test.",
-        "+ add " + slugify(text).replace(/-/g, "_") + " skeleton",
-        "+ add unit test",
-        "$ git commit -am 'scaffold'",
-        "Planning the draft PR.",
-      ],
-      result: "Started on `" + branch + "` off `main` — scaffolded the module with a failing test to drive it. I'll push a **draft PR** next. Anything you want me to prioritize or avoid?",
-    };
-  }
-  if (/test|run|ci|check/.test(t)) return {
-    pool: ["$ pnpm test --filter " + base.repo.replace("mal-", ""), "Spinning up the suite…", "✓ unit green", "Watching the flaky case once more."],
-    result: "Suite's green now. Pushed the fix and re-requested review — I'll ping you if CI flips.",
-  };
-  if (/rebase|main|merge/.test(t)) return {
-    pool: ["$ git fetch origin && git rebase origin/main", "Replaying 4 commits…", "✓ no conflicts", "Force-pushing the branch."],
-    result: "Rebased clean on `main`, force-pushed. The PR's mergeable again.",
-  };
-  return {
-    pool: ["Reading your note and the current diff.", "$ $EDITOR src/" + (base.repo.replace("mal-", "")) + ".ts", "+ apply your feedback", "− drop the stale branch", "$ git commit -am 'address feedback'", "Pushing an update to the PR."],
-    result: REPLIES[text.length % REPLIES.length],
-  };
-}
+const { Battery, ReasoningStream, Sparkle, PRList, MD, Composer, lineKind } = window;
 
 function getParam(k) { return new URLSearchParams(location.search).get(k); }
 
-const Composer = window.Composer;
-
-function rLineClass(s) { const t = (s || "").trimStart(); return "rline " + (t[0] === "$" ? "tool" : t[0] === "✓" ? "ok" : t[0] === "✗" ? "bad" : t[0] === "+" ? "add" : (t[0] === "-" || t[0] === "−") ? "del" : "think"); }
-function txLineClass(s) { const t = (s || "").trimStart(); return "tx-rline " + (t[0] === "$" ? "tool" : t[0] === "✓" ? "ok" : t[0] === "✗" ? "bad" : t[0] === "+" ? "add" : (t[0] === "-" || t[0] === "−") ? "del" : "think"); }
 function Reasoning({ lines, live }) {
   const [open, setOpen] = useState(false);
   return (
@@ -71,7 +17,7 @@ function Reasoning({ lines, live }) {
         live && React.createElement("span", { className: "tr-live" }, "live")
       ),
       open && React.createElement("div", { className: "tx-reason-lines" },
-        lines.map((l, i) => React.createElement("div", { key: i, className: txLineClass(l) }, l))
+        lines.map((l, i) => React.createElement("div", { key: i, className: "tx-rline " + lineKind(l) }, l))
       )
     )
   );
@@ -146,17 +92,7 @@ function ActingBlock({ pool, runId }) {
   );
 }
 
-/* read the card rect saved by the board so we can morph in / collapse out */
-function readFromRect() {
-  try {
-    const r = JSON.parse(sessionStorage.getItem("aa.fromRect") || "null");
-    const ts = +(sessionStorage.getItem("aa.nav") || 0);
-    if (r && Date.now() - ts < 2500) return r;
-  } catch (e) {}
-  return null;
-}
-
-function TailMessage({ text, animate, live, name, repo, onTick }) {
+function TailMessage({ text, animate, onTick }) {
   const [n, setN] = useState(animate ? 0 : text.length);
   useEffect(() => {
     if (!animate) { setN(text.length); return; }
@@ -177,7 +113,7 @@ function TailMessage({ text, animate, live, name, repo, onTick }) {
     React.createElement("span", { className: "tx-bullet" }, "●"),
     done
       ? React.createElement("div", { className: "tx-body md" },
-          React.createElement(MD, { text, repo }))
+          React.createElement(MD, { text }))
       : React.createElement("div", { className: "tx-body typing" }, text.slice(0, n), React.createElement("span", { className: "type-caret" }))
   );
 }
@@ -190,7 +126,7 @@ function withLinks(t) {
 }
 
 function AgentDetail({ agentId, agent, onClose, docked, noComposer }) {
-  const seed = useMemo(() => (window.SEED_AGENTS || []).map((a) => ({ ...a, since: Date.now() - a.secAgo * 1000 })), []);
+  const seed = window.SEED_AGENTS || [];
   const id = agentId || getParam("id");
   const base = agent || seed.find((a) => a.id === id) || seed[0];
 
@@ -249,7 +185,6 @@ function AgentDetail({ agentId, agent, onClose, docked, noComposer }) {
   useEffect(() => { try { draft ? localStorage.setItem(draftKey, draft) : localStorage.removeItem(draftKey); } catch (e) {} }, [draft, draftKey]);
   const [acting, setActing] = useState(null);
   const [recap, setRecap] = useState(null);   // {word, secs} — shown once a thinking spell ends
-  const [now, setNow] = useState(Date.now());
   const logRef = useRef(null);
   const [tzoom, resetTzoom] = window.usePinchZoom(logRef, "aa.chatZoom");
   const pageRef = useRef(null);
@@ -257,14 +192,12 @@ function AgentDetail({ agentId, agent, onClose, docked, noComposer }) {
   const arrowHoldRef = useRef(0);
   const stickRef = useRef(true);
   const composerFocus = useRef(null);
-  const snapRef = useRef(null);
   const [atBottom, setAtBottom] = useState(true);
   const [atTop, setAtTop] = useState(true);
   const [canScroll, setCanScroll] = useState(false);
   const [stickyUser, setStickyUser] = useState("");
   const LINE = 20; // one baseline row — must match --row in .thread
 
-  useEffect(() => { const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, []);
 
   /* sticky-bottom: follow new lines only when the reader is already at the bottom */
   const follow = useCallback(() => {
@@ -439,8 +372,7 @@ function AgentDetail({ agentId, agent, onClose, docked, noComposer }) {
   /* instant open — no morph/fade; the agent window appears immediately, fully rendered */
 
   /* ---- close back to the board — instant ---- */
-  const finish = () => { if (onClose) onClose(); else window.location.href = "index.html"; };
-  const dismiss = () => { finish(); };
+  const dismiss = () => { if (onClose) onClose(); else window.location.href = "index.html"; };
   const dismissRef = useRef(dismiss); dismissRef.current = dismiss;
 
   /* Mac trackpad two-finger "back" swipe (horizontal) → return to the board, always */
@@ -590,21 +522,16 @@ function AgentDetail({ agentId, agent, onClose, docked, noComposer }) {
     settleTail({ who: "user", text: text });
     setTail(null); setRecap(null);
     setPending(null); setWriteOwn(false);
-    const act = actFromReply(base, text);
+    const act = window.demo.reply(base, text);
     setTimeout(() => runAgent(act.pool, act.result, act.quick), 280);
   };
   const choose = (opt) => {
     settleTail({ who: "user", text: opt.label });
     setTail(null); setRecap(null);
     setPending(null); setWriteOwn(false);
-    const f = base.repo ? base.repo.replace("mal-", "") : "core";
-    const pool = opt.danger
-      ? ["Reverting the change set.", "$ git checkout main -- .", "− drop the experimental patch", "Reopening the branch from a clean base.", "Starting fresh."]
-      : ["Locking in: " + opt.label.toLowerCase() + ".", "$ $EDITOR src/" + f + ".ts", "+ implement the chosen path", "− remove the interim workaround", "$ git commit -am 'apply decision'", "✓ tests green", "Pushing and re-requesting review."];
-    setTimeout(() => runAgent(pool, opt.reply), 280);
+    setTimeout(() => runAgent(window.demo.steps(base, opt), opt.reply), 280);
   };
 
-  const elapsed = (now - base.since) / 1000;
   const tailLive = !pending && (base.status === "working" || base.status === "thinking" || base.status === "error");
 
   return (
@@ -650,7 +577,7 @@ function AgentDetail({ agentId, agent, onClose, docked, noComposer }) {
                 : React.createElement("div", { key: i, className: "tx-turn" },
                     React.createElement("span", { className: "tx-bullet" }, "●"),
                     React.createElement("div", { className: "tx-body md" },
-                      React.createElement(MD, { text: m.text, repo: base.repo })))
+                      React.createElement(MD, { text: m.text })))
           ),
           acting && React.createElement(ActingBlock, { pool: acting.pool, runId: acting.runId }),
           !acting && reasoning && React.createElement(Reasoning, { lines: reasoning, live: tailLive }),
@@ -658,7 +585,7 @@ function AgentDetail({ agentId, agent, onClose, docked, noComposer }) {
             React.createElement("span", { className: "tx-recap-star" }, "✻"),
             recap.word + " for " + recap.secs + "s"
           ),
-          !acting && tail && React.createElement(TailMessage, { key: tail.text.slice(0, 24) + tail.animate, text: tail.text, animate: tail.animate, live: tailLive, name: base.title || base.name, repo: base.repo, onTick: follow }),
+          !acting && tail && React.createElement(TailMessage, { key: tail.text.slice(0, 24) + tail.animate, text: tail.text, animate: tail.animate, onTick: follow }),
           !acting && !pending && !recap && tailLive && React.createElement(LiveStatus, { agentId: base.id }),
           !acting && pending && React.createElement("div", { className: "tx-decide" },
             pending.command && React.createElement("div", { className: "tx-perm-head" }, "Bash command"),

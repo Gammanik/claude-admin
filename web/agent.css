@@ -1,6 +1,5 @@
 /* ============================================================
-   agents-admin — agent detail page layout
-   (theme.css + cards.css provide tokens, status pills, pending, battery)
+   suparagent — agent page
    ============================================================ */
 
 .page { height: 100%; display: flex; flex-direction: column; position: relative; z-index: 1; will-change: transform, opacity, clip-path; background: var(--bg); }
@@ -12,15 +11,12 @@
   margin: 0 0 var(--row); animation: streamIn 220ms var(--ease);
 }
 .acting-head { display: flex; align-items: center; gap: 8px; padding: 0; min-height: var(--row); line-height: var(--row); }
-.acting-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
 .acting-star { color: var(--accent); display: inline-flex; flex: none; }
 .acting-word {
   font-size: 13px; font-weight: 500; color: var(--text-bright); letter-spacing: -0.1px;
   animation: actingWord 360ms var(--ease);
 }
 .acting-timer { font-size: 12px; color: var(--text-faint); letter-spacing: -0.1px; }
-.acting-label { font-size: 12.5px; font-weight: 600; color: var(--accent); letter-spacing: -0.1px; }
-.acting-sub { font-size: 11.5px; color: var(--text-dim); }
 .acting-body { padding: 0 0 0 23px; }
 @keyframes actingWord { from { opacity: 0; } to { opacity: 1; } }
 
@@ -65,7 +61,6 @@
 .pt-name { display: flex; align-items: center; gap: 11px; color: var(--text-bright); font-weight: 600; font-size: 18px; letter-spacing: -0.4px; white-space: nowrap; }
 .pt-sub { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; font-size: 11.5px; color: var(--text-dim); }
 .pt-sub > span { white-space: nowrap; }
-.pt-sub .ico { color: var(--text-faint); flex: none; }
 .pt-sub .repo { color: var(--text); font-weight: 500; white-space: nowrap; }
 .pt-sub .br { color: var(--accent-dim); white-space: nowrap; }
 .pt-sub .sep { color: var(--text-faint); }
@@ -222,34 +217,9 @@
 .md a { color: var(--blue); text-decoration: underline; text-underline-offset: 2px; }
 .md hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
 .md strong { font-weight: 600; color: var(--text-bright); }
-.md .ph { color: var(--text-faint); font-style: italic; }
-
 /* reasoning disclosure in thread */
-.thread-reasoning { border: 1px solid var(--border); border-radius: 11px; background: var(--panel); overflow: hidden; }
-.tr-head {
-  width: 100%; display: flex; align-items: center; gap: 9px; padding: 10px 14px;
-  background: var(--panel-2); border: none; cursor: pointer; font-family: var(--mono);
-  color: var(--text); font-size: 12px; transition: background var(--dur);
-}
-.tr-head:hover { background: var(--panel-3); }
-.tr-caret { color: var(--text-faint); width: 10px; }
-.tr-title { font-weight: 600; letter-spacing: 0.2px; }
 .tr-live { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--accent); }
 .tr-live::before { content: ""; }
-.tr-count { margin-left: auto; color: var(--text-faint); font-size: 10.5px; }
-.tr-body { padding: 12px 15px; }
-
-/* ---- ChatGPT-style composer ---- */
-.md-bar { display: flex; align-items: center; gap: 5px; padding: 1px 6px; }
-.md-btn {
-  min-width: 28px; font-family: var(--mono); font-size: 12px; color: var(--text-dim); line-height: 1;
-  background: var(--panel-2); border: 1px solid var(--border); border-radius: 7px;
-  padding: 4px 9px; cursor: pointer; opacity: 0.45; transition: all var(--dur);
-}
-.md-bar:hover .md-btn { opacity: 0.8; }
-.md-btn:hover { opacity: 1; color: var(--text-bright); background: var(--panel-3); border-color: var(--border-2); }
-.md-btn.on { opacity: 1; color: var(--accent); background: var(--accent-soft); border-color: var(--accent-dim); }
-.md-preview { min-width: 0; letter-spacing: -0.1px; }
 /* typing caret on the streaming final message */
 .type-caret {
   display: inline-block; width: 7px; height: 1.02em; vertical-align: -2px;
@@ -257,11 +227,7 @@
   animation: caretBlink 1.05s ease-in-out infinite;
 }
 @keyframes caretBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0.12; } }
-.tmsg-body.typing { white-space: pre-wrap; font-size: 13.5px; line-height: 1.6; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 11px; padding: 12px 15px; }
 @media (prefers-reduced-motion: reduce) { .type-caret { animation: none; } }
-
-/* reuse pill sizing on the page header */
-.pt-name .stat-pill { font-size: 11px; padding: 3px 11px; }
 
 /* empty state for a freshly started agent */
 .thread-empty {
@@ -276,14 +242,9 @@
 @media (max-width: 640px) {
   .page-top { padding: 10px 12px; gap: 10px; }
   .pt-name { font-size: 16px; gap: 8px; }
-  .pt-name .stat-pill { font-size: 10.5px; padding: 2px 9px; }
   .pt-sub { font-size: 11px; gap: 5px; }
   .page-body { padding: 0 12px; }
-  .thread { gap: 14px; padding: 16px 0 12px; }
-  .tmsg { max-width: 92%; }
-  .tmsg-body { font-size: 14px; padding: 11px 13px; }
-  .decide-dock { padding: 10px 11px; }
-  .pending-opt { padding: 11px 12px; }       /* easier to tap */
+  .thread { gap: 14px; padding: 16px 0 12px; }       /* easier to tap */
   .term-opt { padding: 9px 8px; }            /* terminal rows: bigger touch targets */
   .term-opt.reply-row { padding: 6px 8px; }
 }

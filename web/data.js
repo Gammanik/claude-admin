@@ -1,8 +1,8 @@
 /* ============================================================
-   agents-admin — mock data
-   exposes: window.SEED_COLUMNS, window.SEED_AGENTS, window.fmtTok
-   status model: working | thinking | review | error | done  (+ pending → "needs you")
-   reasoning: array of lines (strings); lines starting $ ✓ ✗ render as tool/result
+   suparagent — demo data: the board when no server answers
+   exposes: window.SEED_COLUMNS, window.SEED_AGENTS
+   status: working | thinking | review | error | done  (+ pending → "needs you")
+   reasoning: array of lines; lines starting $ ✓ ✗ render as tool/result
    ============================================================ */
 (function () {
   const AV = {
@@ -25,7 +25,7 @@
   window.SEED_AGENTS = [
     /* ---------------- BACKLOG — thinking (planning, parked) ---------------- */
     {
-      id: "multi-currency-wallet", owner: "Nikita", title: "Multi-currency wallet", name: "multi-currency-wallet", av: AV.slate,
+      id: "multi-currency-wallet", title: "Multi-currency wallet", name: "multi-currency-wallet", av: AV.slate,
       repo: "mal-core", branch: "feat/multi-currency-wallet", col: "backlog", status: "thinking",
       summary: "Hold many currencies in one wallet, FX fee shown on every rate.",
       turns: 6, ctx: 11, tokIn: 2100, tokOut: 1400, secAgo: 86400 * 2,
@@ -54,7 +54,7 @@
       ],
     },
     {
-      id: "arabic-rtl-audit", owner: "Nikita", title: "Arabic RTL audit", name: "arabic-rtl-audit", av: AV.cyan,
+      id: "arabic-rtl-audit", title: "Arabic RTL audit", name: "arabic-rtl-audit", av: AV.cyan,
       repo: "mal-mobile", branch: "chore/arabic-rtl-audit", col: "backlog", status: "thinking",
       summary: "Check Arabic screens for mirrored icons and clipped text.",
       turns: 2, ctx: 7, tokIn: 1500, tokOut: 900, secAgo: 86400 * 3,
@@ -69,7 +69,7 @@
 
     /* ---------------- TODO — one needs you, one thinking ---------------- */
     {
-      id: "credit-decision-core", owner: "Nikita", title: "Qard credit decisions", name: "epic-credit-decision", av: AV.violet,
+      id: "credit-decision-core", title: "Qard credit decisions", name: "epic-credit-decision", av: AV.violet,
       repo: "mal-lending", branch: "epic/credit-decision", col: "todo", status: "thinking",
       summary: "Approve or decline interest-free (Qard) loan requests.",
       turns: 4, ctx: 21, tokIn: 4600, tokOut: 4000, secAgo: 3600,
@@ -88,7 +88,7 @@
       ],
     },
     {
-      id: "eid-gift-send", owner: "Vitaliy", title: "Eid gift send", name: "feat-eid-gift-send", av: AV.pink,
+      id: "eid-gift-send", title: "Eid gift send", name: "feat-eid-gift-send", av: AV.pink,
       repo: "mal-payments", branch: "feat/eid-gift-send", col: "todo", status: "thinking",
       summary: "Send money as an Eid gift with a blessing.",
       turns: 2, ctx: 9, tokIn: 1900, tokOut: 1300, secAgo: 7200,
@@ -103,7 +103,7 @@
 
     /* ---------------- CURRENT — working (live tokens) ---------------- */
     {
-      id: "addons-gateway-mal", owner: "Nikita", title: "Add-ons gateway routing", name: "feat-addons-gateway-mal", av: AV.emerald,
+      id: "addons-gateway-mal", title: "Add-ons gateway routing", name: "feat-addons-gateway-mal", av: AV.emerald,
       repo: "platform-infrastructure", branch: "feat/addons-gateway-domains", col: "current", status: "working",
       prs: [{ id: "platform-#385", repo: "platform-infrastructure", num: 385, env: "dev", status: "merged", title: "Add-ons gateway domains — dev tfvars", base: "main", additions: 38, deletions: 4, files: 3, commits: 1, checks: "passing", reviewers: ["platform-bot"], updatedSec: 5400 }, { id: "platform-#386", repo: "platform-infrastructure", num: 386, env: "uat", status: "open", title: "Add-ons gateway domains — UAT tfvars", base: "main", additions: 72, deletions: 9, files: 6, commits: 2, checks: "pending", reviewers: ["platform-bot"], updatedSec: 600 }, { id: "platform-#388", repo: "platform-infrastructure", num: 388, env: "prod", status: "draft", title: "Add-ons gateway domains — prod tfvars", base: "main", additions: 70, deletions: 8, files: 6, commits: 1, checks: "pending", reviewers: [], updatedSec: 120, stacked: "after #386" }],
       summary: "Route add-ons gateway traffic to test and production.",
@@ -122,7 +122,7 @@
       ],
     },
     {
-      id: "zakat-auto-calc", owner: "Nikita", title: "Zakat auto-calculator", name: "feat-zakat-auto-calc", av: AV.amber,
+      id: "zakat-auto-calc", title: "Zakat auto-calculator", name: "feat-zakat-auto-calc", av: AV.amber,
       repo: "mal-core", branch: "feat/zakat-auto-calc", col: "current", status: "working",
       summary: "Calculate Zakat automatically from the live gold price.",
       turns: 17, ctx: 34, tokIn: 9200, tokOut: 6100, secAgo: 12,
@@ -139,7 +139,7 @@
       ],
     },
     {
-      id: "prayer-times-tz", owner: "Lokesh", title: "Prayer times timezone fix", name: "fix-prayer-times-tz", av: AV.sky,
+      id: "prayer-times-tz", title: "Prayer times timezone fix", name: "fix-prayer-times-tz", av: AV.sky,
       repo: "mal-mobile", branch: "fix/prayer-times-tz", col: "current", status: "working",
       summary: "Fix wrong prayer-time timezone for travelling customers.",
       turns: 8, ctx: 15, tokIn: 3100, tokOut: 1900, secAgo: 90,
@@ -153,7 +153,7 @@
       chat: [c("user", "Repro: someone flew Dubai→London and saw yesterday's times."), c("agent", "Found it — cache wasn't keyed on tz. Adding the zone to the key + invalidation on `onTimezoneChanged`.")],
     },
     {
-      id: "mal-lending-bridge", owner: "Nikita", title: "Lending bridge service", name: "feat-mal-lending-bridge", av: AV.indigo,
+      id: "mal-lending-bridge", title: "Lending bridge service", name: "feat-mal-lending-bridge", av: AV.indigo,
       repo: "mal-lending", branch: "feat/mal-lending-bridge", col: "current", status: "working",
       prs: [{ id: "lending-#146", repo: "mal-lending", num: 146, status: "ready", title: "Add lending-bridge service to helm-deploy + routing", base: "main", additions: 124, deletions: 18, files: 6, commits: 4, checks: "passing", reviewers: ["coderabbit", "Nikita"], updatedSec: 280 }, { id: "service-#188", repo: "mal-services-deployment", num: 188, env: "dev", status: "merged", title: "Deploy lending-bridge — dev", base: "main", additions: 46, deletions: 2, files: 4, commits: 1, checks: "passing", reviewers: ["platform-bot"], updatedSec: 2400 }, { id: "service-#189", repo: "mal-services-deployment", num: 189, env: "uat", status: "ready", title: "Deploy lending-bridge — uat", base: "main", additions: 44, deletions: 2, files: 4, commits: 1, checks: "passing", reviewers: ["platform-bot"], updatedSec: 800, stacked: "on #188" }, { id: "service-#190", repo: "mal-services-deployment", num: 190, env: "staging", status: "open", title: "Deploy lending-bridge — staging", base: "main", additions: 44, deletions: 2, files: 4, commits: 1, checks: "pending", reviewers: ["platform-bot"], updatedSec: 400, stacked: "on #189" }, { id: "service-#191", repo: "mal-services-deployment", num: 191, env: "prod", status: "draft", title: "Deploy lending-bridge — prod", base: "main", additions: 44, deletions: 2, files: 4, commits: 1, checks: "pending", reviewers: [], updatedSec: 90, stacked: "on #190" }],
       summary: "Stand up the lending-bridge service and wire its routing.",
@@ -170,7 +170,7 @@
 
     /* ---------------- WAITING_PR — in review ---------------- */
     {
-      id: "edd-risk-v2", owner: "Nikita", title: "EDD risk scoring v2", name: "feat-edd-risk-v2", av: AV.rose,
+      id: "edd-risk-v2", title: "EDD risk scoring v2", name: "feat-edd-risk-v2", av: AV.rose,
       repo: "mal-edd", branch: "feat/edd-risk-v2", col: "waiting_pr", status: "review",
       prs: [{ id: "edd-#412", repo: "mal-edd", num: 412, status: "changes", title: "Enhanced due-diligence risk scoring v2", base: "main", additions: 540, deletions: 120, files: 21, commits: 12, checks: "passing", reviewers: ["Mohammed", "coderabbit"], updatedSec: 1500 }],
       summary: "New risk score for enhanced due-diligence (KYC) checks.",
@@ -179,7 +179,7 @@
       chat: [c("agent", "PR #412 open. I resolved the sanctions-list matcher comments; ready for another look when you have a moment.")],
     },
     {
-      id: "allowance-scheduler", owner: "Vitaliy", title: "Allowance scheduler", name: "feat-allowance-scheduler", av: AV.teal,
+      id: "allowance-scheduler", title: "Allowance scheduler", name: "feat-allowance-scheduler", av: AV.teal,
       repo: "mal-family", branch: "feat/allowance-scheduler", col: "waiting_pr", status: "review",
       summary: "Schedule weekly kids' allowances on Hijri-calendar dates.",
       turns: 15, ctx: 28, tokIn: 6700, tokOut: 4900, secAgo: 2700,
@@ -187,7 +187,7 @@
       chat: [c("agent", "PR up. Open question: pause allowances during Ramadan, or leave that to the parent? I defaulted to leaving it on.")],
     },
     {
-      id: "daily-digest", owner: "Nikita", title: "Daily notification digest", name: "feat-daily-digest", av: AV.orange,
+      id: "daily-digest", title: "Daily notification digest", name: "feat-daily-digest", av: AV.orange,
       repo: "mal-notifications", branch: "feat/daily-digest", col: "waiting_pr", status: "review",
       prs: [{ id: "notif-#56", repo: "mal-notifications", num: 56, status: "changes", title: "Daily notification digest batching", base: "main", additions: 142, deletions: 28, files: 6, commits: 5, checks: "failing", reviewers: ["coderabbit"], updatedSec: 558 }],
       summary: "Bundle a day's notifications into one digest.",
@@ -207,7 +207,7 @@
 
     /* ---------------- WAITING_LAST_PR — in review ---------------- */
     {
-      id: "savings-goal-cards", owner: "Lokesh", title: "Savings goal cards", name: "feat-savings-goal-cards", av: AV.lime,
+      id: "savings-goal-cards", title: "Savings goal cards", name: "feat-savings-goal-cards", av: AV.lime,
       repo: "mal-mobile", branch: "feat/savings-goal-cards", col: "waiting_last_pr", status: "review",
       prs: [{ id: "mobile-#201", repo: "mal-mobile", num: 201, status: "merged", title: "Savings goal model + store (stack base)", base: "main", additions: 210, deletions: 30, files: 9, commits: 6, checks: "passing", reviewers: ["Mohammed"], updatedSec: 9000 }, { id: "mobile-#204", repo: "mal-mobile", num: 204, status: "ready", title: "Savings goal cards UI (stack tip)", base: "feat/savings-goal-model", additions: 176, deletions: 22, files: 7, commits: 4, checks: "passing", reviewers: ["coderabbit"], updatedSec: 4200, stacked: "on mobile-#201" }],
       summary: "Cards where customers track progress toward a savings goal.",
@@ -216,7 +216,7 @@
       chat: [c("agent", "Last PR in the stack, rebased on `main`, CI green. Waiting on the final approval to merge the whole chain.")],
     },
     {
-      id: "review-completion", owner: "Vitaliy", title: "Payment completion flow", name: "feat-review-completion", av: AV.fuchsia,
+      id: "review-completion", title: "Payment completion flow", name: "feat-review-completion", av: AV.fuchsia,
       repo: "mal-payments", branch: "feat/review-completion", col: "waiting_last_pr", status: "review",
       prs: [{ id: "service-#121", repo: "mal-payments", num: 121, status: "ready", title: "Payment review → completion flow", base: "main", additions: 318, deletions: 64, files: 14, commits: 9, checks: "passing", reviewers: ["coderabbit", "Vitaliy"], updatedSec: 3300 }],
       summary: "Review a payment, then confirm it went through.",
@@ -227,7 +227,7 @@
 
     /* ---------------- DEV_TEST — working / error ---------------- */
     {
-      id: "household-payroll", owner: "Nikita", title: "Household payroll", name: "feat-household-payroll", av: AV.blue,
+      id: "household-payroll", title: "Household payroll", name: "feat-household-payroll", av: AV.blue,
       repo: "mal-family", branch: "feat/household-payroll", col: "dev_test", status: "working",
       prs: [{ id: "family-#103", repo: "mal-family", num: 103, status: "draft", title: "Household payroll batch runs", base: "main", additions: 287, deletions: 54, files: 11, commits: 7, checks: "pending", reviewers: [], updatedSec: 90 }],
       summary: "Pay household staff automatically on a set schedule.",
@@ -242,7 +242,7 @@
       chat: [c("agent", "Running the integration suite. Prorated mid-month case is fixed; just validating the concurrent-payout lock now.")],
     },
     {
-      id: "otp-resend-throttle", owner: "Nikita", title: "OTP resend throttle", name: "fix-otp-resend-throttle", av: AV.red,
+      id: "otp-resend-throttle", title: "OTP resend throttle", name: "fix-otp-resend-throttle", av: AV.red,
       repo: "mal-core", branch: "fix/otp-resend-throttle", col: "dev_test", status: "error",
       prs: [{ id: "core-#99", repo: "mal-core", num: 99, status: "draft", title: "Atomic OTP resend throttle", base: "main", additions: 64, deletions: 12, files: 3, commits: 2, checks: "failing", reviewers: [], updatedSec: 35 }],
       summary: "Limit how often the 'resend code' button can be used.",
@@ -267,7 +267,7 @@
       chat: [c("agent", "Blocked on a decision: the resend race is a non-atomic INCR+EXPIRE. I can make it atomic with a Lua script — but should the 4th attempt hard-fail or queue?")],
     },
     {
-      id: "ramadan-home-banner", owner: "Lokesh", title: "Ramadan home banner", name: "feat-ramadan-home-banner", av: AV.violet,
+      id: "ramadan-home-banner", title: "Ramadan home banner", name: "feat-ramadan-home-banner", av: AV.violet,
       repo: "mal-mobile", branch: "feat/ramadan-home-banner", col: "dev_test", status: "working",
       summary: "Snapshot-testing the Ramadan home banner across all three themes.",
       turns: 12, ctx: 22, tokIn: 5400, tokOut: 3800, secAgo: 50,
@@ -283,7 +283,7 @@
 
     /* ---------------- DONE ---------------- */
     {
-      id: "monitoring-decomp", owner: "Nikita", title: "Monitoring decomposition", name: "chore-monitoring-decomp", av: AV.slate,
+      id: "monitoring-decomp", title: "Monitoring decomposition", name: "chore-monitoring-decomp", av: AV.slate,
       repo: "mal-infra", branch: "chore/monitoring-decomp", col: "done", status: "done",
       prs: [{ id: "infra-#88", repo: "mal-infra", num: 88, status: "merged", title: "Decompose monitoring stack into per-service dashboards", base: "main", additions: 902, deletions: 1140, files: 33, commits: 18, checks: "passing", reviewers: ["Lokesh", "coderabbit"], updatedSec: 600 }],
       summary: "Decomposed the monitoring stack into per-service dashboards — all checks green.",
@@ -292,7 +292,7 @@
       chat: [c("agent", "Shipped. Monitoring is now decomposed per service; the old monolith board is archived. Anything else?")],
     },
     {
-      id: "login-rate-limit", owner: "Nikita", title: "Login rate limit", name: "fix-login-rate-limit", av: AV.emerald,
+      id: "login-rate-limit", title: "Login rate limit", name: "fix-login-rate-limit", av: AV.emerald,
       repo: "mal-core", branch: "fix/login-rate-limit", col: "done", status: "done",
       prs: [{ id: "core-#73", repo: "mal-core", num: 73, status: "merged", title: "Sliding-window login rate limiter", base: "main", additions: 88, deletions: 41, files: 5, commits: 3, checks: "passing", reviewers: ["Mohammed"], updatedSec: 6000 }],
       summary: "Shipped the login rate-limit fix — merged to main, no rate_limit_event since.",
@@ -301,10 +301,4 @@
       chat: [c("agent", "Merged to main. Switched to a sliding-window limiter — clean so far, no events fired.")],
     },
   ];
-
-  window.fmtTok = function (n) {
-    if (n >= 1000000) return (n / 1000000).toFixed(1) + "M";
-    if (n >= 1000) return (n / 1000).toFixed(1) + "k";
-    return String(n);
-  };
 })();

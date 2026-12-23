@@ -56,15 +56,22 @@ Telegram's signature.
 
 ## Files
 
-| | |
+| Go | |
 |---|---|
-| `main.go`, `server.go` | command line, HTTP API, live updates, sign-in |
-| `transcript.go`, `events.go` | transcripts, hooks and status |
+| `main.go`, `hooks.go` | command line, hook installation |
+| `server.go`, `hub.go`, `auth.go` | HTTP API, live updates, sign-in |
+| `store.go`, `board.go`, `price.go` | agents as the board shows them, columns and groups, cost |
+| `transcript.go`, `events.go`, `status.go` | transcripts, hook events, the status made of them |
 | `send.go` | writing to sessions, stopping them |
-| `telegram.go`, `tghtml.go` | the bot and the look of its messages |
+| `telegram.go`, `telegram_in.go`, `telegram_out.go`, `telegram_html.go` | the bot: connection, messages to agents, notifications, formatting |
 | `fs.go`, `prs.go` | file browser, pull request state |
-| `app.jsx`, `topics.jsx`, `agent.jsx`, `composer.jsx`, `ui.jsx` | board, groups, agent page, message box, shared parts |
-| `live.js`, `md.js`, `data.js` | API client, markdown, demo data |
+
+| `web/` | |
+|---|---|
+| `app.jsx`, `topics.jsx`, `files.jsx`, `agent.jsx` | board, groups, files, agent page |
+| `card.jsx`, `composer.jsx`, `pr.jsx`, `ui.jsx` | agent card, message box, pull requests, shared parts |
+| `live.js`, `md.js` | API client, markdown |
+| `data.js`, `demo.js` | demo agents and what they do without a server |
 
 The frontend is React compiled in the browser, with no build step. Your own settings live in
 `~/.claude/suparagent/`: `board.json` for columns, names and groups, `prices.json` for model prices.

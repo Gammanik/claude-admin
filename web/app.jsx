@@ -1,37 +1,9 @@
 /* ============================================================
-   agents-admin — board, columns, top bar, keyboard nav
+   suparagent — board, columns, top bar, keyboard nav
    ============================================================ */
 (function () {
 const { useState, useEffect, useRef, useCallback, useMemo } = React;
-const AgentCard = window.AgentCard;
-const DeleteModal = window.DeleteModal;
-const statusMeta = window.statusMeta;
-const fmtTok = window.fmtTok;
-const AgentDetail = window.AgentDetail;
-const Suparagent = window.Suparagent;
-const TopicsView = window.TopicsView;
-
-// sensitive agents don't delegate to the guard by default — security / lending / KYC
-const NO_DELEGATE = new Set(["credit-decision-core", "otp-resend-throttle", "edd-risk-v2"]);
-const Muraqib = window.Muraqib;
-
-function captureRect(id) {
-  try {
-    const card = document.querySelector('[data-agent-id="' + id + '"]');
-    if (card) {
-      const r = card.getBoundingClientRect();
-      sessionStorage.setItem("aa.fromRect", JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }));
-      sessionStorage.setItem("aa.nav", String(Date.now()));
-    }
-  } catch (e) {}
-}
-
-const REPLIES = [
-  "Got it — picking that up this turn. I'll report back when it's ready for review.",
-  "Understood. Applying that now and re-running checks.",
-  "Makes sense. On it — بإذن الله this should be quick.",
-  "Noted. I'll fold that into the current branch and push.",
-];
+const { AgentCard, DeleteModal, AgentDetail, TopicsView, FilesView, ViewSwitch, ZoomBadge, THEMES, statusMeta } = window;
 
 function EyeIcon({ off }) {
   return React.createElement("svg", { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
@@ -47,25 +19,17 @@ function EyeIcon({ off }) {
 const IS_PHONE = window.matchMedia("(max-width: 640px)").matches;
 
 function App() {
-  const [view, setView] = React.useState(() => location.hash === "#topics" ? "topics" : location.hash.startsWith("#files") ? "files" : "board");
+  const [view, setView] = useState(() => location.hash === "#topics" ? "topics" : location.hash.startsWith("#files") ? "files" : "board");
   const switchView = (v) => { setView(v); history.replaceState(null, "", v === "topics" ? "#topics" : v === "files" ? "#files" : location.pathname + location.search); };
   const [theme, setTheme] = useState(() => localStorage.getItem("aa.theme") || "dark");
   const [columns, setColumns] = useState(() => {
     try { const s = JSON.parse(localStorage.getItem("aa.columns")); if (Array.isArray(s) && s.length) return s; } catch (e) {}
     return window.SEED_COLUMNS.map((c) => ({ ...c }));
   });
-  const [agents, setAgents] = useState(() =>
-    window.SEED_AGENTS.map((a) => ({
-      ...a,
-      since: Date.now() - a.secAgo * 1000,
-      chat: a.chat.map((m) => ({ ...m })),
-      autoApprove: a.autoApprove !== undefined ? a.autoApprove : !NO_DELEGATE.has(a.id),
-    }))
-  );
+  const [agents, setAgents] = useState(window.SEED_AGENTS);
   const [statusFilter, setStatusFilter] = useState(null);
   const [focusedId, setFocusedId] = useState(null);
   const [delTarget, setDelTarget] = useState(null);
-  const [now, setNow] = useState(Date.now());
   const [hidden, setHidden] = useState(() => {
     try { const s = JSON.parse(localStorage.getItem("aa.hiddenCols")); if (Array.isArray(s)) return new Set(s); } catch (e) {}
     return new Set(["backlog"]);
@@ -77,7 +41,7 @@ function App() {
   const [openId, setOpenId] = useState(null);
   const boardRef = useRef(null);
   const [zoom, resetZoom] = window.usePinchZoom(boardRef, "aa.zoom");
-  const openAgent = useCallback((id) => { captureRect(id); setOpenId(id); }, []);
+  const openAgent = setOpenId;
 
   /* theme persist */
   useEffect(() => {
@@ -88,51 +52,25 @@ function App() {
   useEffect(() => { try { localStorage.setItem("aa.columns", JSON.stringify(columns)); } catch (e) {} }, [columns]);
   useEffect(() => { try { localStorage.setItem("aa.hiddenCols", JSON.stringify([...hidden])); } catch (e) {} }, [hidden]);
 
-  /* 1s clock */
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
-
   /* live data from the Go server (live.js): replace agents on every snapshot,
      keeping the on-board order and local-only fields */
   useEffect(() => {
     if (!window.LIVE || !window.liveSubscribe) return;
     return window.liveSubscribe((list) => {
       setAgents((prev) => {
-        const old = new Map(prev.map((a, i) => [a.id, { a, i }]));
-        const next = list.map((s) => {
-          const o = old.get(s.id);
-          return {
-            ...s,
-            chat: s.chat || [],
-            since: Date.now() - (s.secAgo || 0) * 1000,
-            autoApprove: o ? o.a.autoApprove : true,
-          };
-        });
-        const pos = (a) => (old.has(a.id) ? old.get(a.id).i : -1); // new sessions first
+        const old = new Map(prev.map((a, i) => [a.id, i]));
+        const next = list.map((s) => ({ ...s, chat: s.chat || [] }));
+        const pos = (a) => (old.has(a.id) ? old.get(a.id) : -1); // new sessions first
         const waiting = prev.filter((a) => a.fresh && !list.some((s) => s.id === a.id)); // a new agent stays until its session shows up
         return waiting.concat(next.sort((x, y) => pos(x) - pos(y)));
       });
     });
   }, []);
 
-  /* mock stat drift — only agents actively generating (working) burn tokens; off with live data */
+  /* demo: the working agents keep burning tokens */
   useEffect(() => {
     if (window.LIVE) return;
-    const t = setInterval(() => {
-      setAgents((prev) => prev.map((a) => {
-        if (a.pending || a.status !== "working") return a;
-        const bump = Math.random();
-        return {
-          ...a,
-          tokIn: a.tokIn + Math.round(40 + Math.random() * 220),
-          tokOut: a.tokOut + Math.round(30 + Math.random() * 160),
-          ctx: Math.min(96, a.ctx + (Math.random() < 0.4 ? 1 : 0)),
-          turns: a.turns + (bump < 0.18 ? 1 : 0),
-        };
-      }));
-    }, 2200);
+    const t = setInterval(() => setAgents((prev) => prev.map(window.demo.tick)), 2200);
     return () => clearInterval(t);
   }, []);
 
@@ -147,16 +85,6 @@ function App() {
     return map;
   }, [agents, columns]);
 
-  const counts = useMemo(() => {
-    const c = { total: agents.length, working: 0, thinking: 0, review: 0, error: 0, done: 0, needs: 0 };
-    agents.forEach((a) => {
-      if (a.pending) c.needs++;
-      c[a.status] = (c[a.status] || 0) + 1;
-    });
-    return c;
-  }, [agents]);
-
-  const focusedAgent = focusedId ? agents.find((a) => a.id === focusedId) : null;
   /* ------- horizontal trackpad gestures move the board, not the columns ------- */
   useEffect(() => {
     const wrap = boardRef.current;
@@ -223,45 +151,6 @@ function App() {
     if (window.liveBoard) window.liveBoard({ id: agentId, col: colId });
   }, []);
 
-  const sendMessage = useCallback((agentId, text) => {
-    if (window.LIVE) {
-      const add = (m) => setAgents((prev) => prev.map((a) => a.id === agentId ? { ...a, chat: a.chat.concat([m]) } : a));
-      add({ who: "user", text });
-      window.liveSend(agentId, text).then((err) => { if (err) add({ who: "note", text: "not sent: " + err }); });
-      return;
-    }
-    setAgents((prev) => prev.map((a) => {
-      if (a.id !== agentId) return a;
-      const reply = REPLIES[text.length % REPLIES.length];
-      const chat = a.chat.concat([{ who: "user", text }, { who: "agent", text: reply }]);
-      const promote = a.status === "thinking";
-      return {
-        ...a, chat,
-        status: promote ? "working" : a.status,
-        col: promote ? "current" : a.col,
-        since: promote ? Date.now() : a.since,
-        turns: a.turns + 1,
-        lastMsg: { who: "agent", text: reply },
-      };
-    }));
-  }, []);
-
-  const resolveChoice = useCallback((agentId, opt) => {
-    setAgents((prev) => prev.map((a) => {
-      if (a.id !== agentId) return a;
-      const chat = a.chat.concat([
-        { who: "user", text: opt.label },
-        { who: "agent", text: opt.reply },
-      ]);
-      const ns = opt.danger ? "thinking" : "working";
-      return {
-        ...a, chat, pending: null, status: ns,
-        since: Date.now(), turns: a.turns + 1,
-        lastMsg: { who: "agent", text: opt.reply },
-      };
-    }));
-  }, []);
-
   const startAgentIn = useCallback((colId) => {
     const id = "task-" + Date.now();
     const palette = ["#6366f1", "#14b8a6", "#f43f5e", "#8b5cf6", "#0ea5e9", "#10b981"];
@@ -269,7 +158,7 @@ function App() {
       id, name: "new-agent", title: "New agent", av: palette[prev.length % palette.length],
       repo: "", branch: "", col: colId, status: "thinking", fresh: true,
       summary: "Waiting for your first instruction.",
-      turns: 0, ctx: 0, tokIn: 0, tokOut: 0, since: Date.now(),
+      turns: 0, ctx: 0, tokIn: 0, tokOut: 0,
       reasoning: null,
       lastMsg: { who: "agent", text: "" },
       chat: [],
@@ -282,10 +171,6 @@ function App() {
     setAgents((prev) => prev.filter((a) => a.id !== id));
     if (window.liveBoard) window.liveBoard({ id, hidden: true }); // hides the session; the transcript stays
     setFocusedId((cur) => (cur === id ? null : cur));
-  }, []);
-
-  const toggleAutoApprove = useCallback((id) => {
-    setAgents((prev) => prev.map((a) => a.id === id ? { ...a, autoApprove: a.autoApprove === false } : a));
   }, []);
 
   /* ------- column ops ------- */
@@ -369,7 +254,7 @@ function App() {
           else setFocusedId(null);
           break;
         case "n": e.preventDefault(); startAgentIn(columns[0] ? columns[0].id : "backlog"); break;
-        case "t": e.preventDefault(); setTheme((t) => window.THEMES[(window.THEMES.indexOf(t) + 1) % window.THEMES.length]); break;
+        case "t": e.preventDefault(); setTheme((t) => THEMES[(THEMES.indexOf(t) + 1) % THEMES.length]); break;
         default: break;
       }
     };
@@ -378,15 +263,16 @@ function App() {
   }, [moveFocus, focusedId, statusFilter, startAgentIn, columns, openId, openAgent, view, agents, deleteAgent]);
 
   /* ------- render ------- */
+  const nav = { view, onSwitch: switchView, theme, onTheme: setTheme };
   return (
     <div className="app" onClick={() => { setFocusedId(null); }}>
-      {view === "board" && window.ViewSwitch && React.createElement(window.ViewSwitch, { view, onSwitch: switchView, theme, onTheme: setTheme })}
+      {view === "board" && <ViewSwitch {...nav} />}
       {/* ============ BOARD ============ */}
       {view === "board" ? (
       <div className="board-wrap" ref={boardRef} onClick={(e) => e.stopPropagation()}>
-        <window.ZoomBadge zoom={zoom} onReset={resetZoom} />
+        <ZoomBadge zoom={zoom} onReset={resetZoom} />
         <div className="board" data-zoom style={{ zoom: zoom }}>
-          {columns.map((col, i) => {
+          {columns.map((col) => {
             const list = colAgents[col.id] || [];
             // phones: one column per screen, so skip empty ones instead of opening on a blank "backlog"
             if (IS_PHONE && !list.length && !dragAgent) return null;
@@ -439,22 +325,20 @@ function App() {
                 <div className="col-body"
                   onDrop={(e) => { if (dragAgent) { e.preventDefault(); moveAgent(dragAgent, col.id, null); setDragAgent(null); setOverCol(null); } }}
                 >
-                  {list.map((a, idx) => (
+                  {list.map((a) => (
                     <div key={a.id}
                       onDragOver={(e) => { if (dragAgent) { e.preventDefault(); e.stopPropagation(); } }}
                       onDrop={(e) => { if (dragAgent) { e.preventDefault(); e.stopPropagation(); moveAgent(dragAgent, col.id, a.id); setDragAgent(null); setOverCol(null); } }}
                     >
                       <AgentCard
-                        agent={a} now={now}
+                        agent={a}
                         focused={focusedId === a.id}
                         dimmed={statusFilter && statusMeta(a).key !== statusFilter}
                         onFocus={() => setFocusedId(a.id)}
                         onOpen={() => { setFocusedId(a.id); openAgent(a.id); }}
                         onStatusClick={() => setStatusFilter((c) => (c === statusMeta(a).key ? null : statusMeta(a).key))}
-                        onQuickSend={(t) => sendMessage(a.id, t)}
                         onDelete={() => setDelTarget(a.id)}
                         onRename={(v) => { setAgents((prev) => prev.map((x) => x.id === a.id ? { ...x, title: v } : x)); if (window.liveBoard) window.liveBoard({ id: a.id, title: v }); }}
-                        onToggleAuto={() => toggleAutoApprove(a.id)}
                         onDragStart={() => { setDragAgent(a.id); setDragCol(null); }}
                         onDragEnd={() => { setDragAgent(null); setOverCol(null); }}
                       />
@@ -472,24 +356,19 @@ function App() {
           <button className="add-col" onClick={addCol}>+ add column</button>
         </div>
       </div>
-      ) : view === "files" && window.FilesView ? React.createElement(window.FilesView, { agents, view, onSwitch: switchView, theme, onTheme: setTheme })
-        : TopicsView ? React.createElement(TopicsView, { agents, now, view, onSwitch: switchView, theme, onTheme: setTheme }) : null}
+      ) : view === "files" ? <FilesView agents={agents} {...nav} /> : <TopicsView agents={agents} {...nav} />}
 
       {statusFilter && (
         <button className="filter-clear" onClick={() => setStatusFilter(null)}>
           highlighting <b>{statusFilter}</b> · clear ×
         </button>
       )}
-      {delTarget && React.createElement(DeleteModal, {
-        agent: agents.find((a) => a.id === delTarget) || { name: delTarget, repo: "", branch: "" },
-        onConfirm: () => { deleteAgent(delTarget); setDelTarget(null); },
-        onCancel: () => setDelTarget(null),
-      })}
-      {Suparagent && React.createElement(Suparagent, {
-        agents, now,
-        onOpen: (id) => { setFocusedId(id); openAgent(id); },
-      })}
-      {openId && AgentDetail && React.createElement(AgentDetail, { agentId: openId, agent: agents.find((a) => a.id === openId), onClose: () => setOpenId(null) })}
+      {delTarget && (
+        <DeleteModal agent={agents.find((a) => a.id === delTarget) || { name: delTarget, repo: "", branch: "" }}
+          onConfirm={() => { deleteAgent(delTarget); setDelTarget(null); }}
+          onCancel={() => setDelTarget(null)} />
+      )}
+      {openId && <AgentDetail agentId={openId} agent={agents.find((a) => a.id === openId)} onClose={() => setOpenId(null)} />}
     </div>
   );
 }

@@ -7,7 +7,6 @@
 (function () {
 const { useState, useEffect, useMemo, useRef } = React;
 const RANK = { needs: 0, error: 1, working: 2, thinking: 3, review: 4, done: 5 };
-const LABEL = { needs: "needs you", error: "error", working: "working", thinking: "thinking", review: "in review", done: "done" };
 const uid = () => "t" + Math.random().toString(36).slice(2, 9);
 const SIDE_KEY = "aa.sidePct";
 const SHOW_KEY = "aa.sideShown";
@@ -68,7 +67,7 @@ function TopicPanel({ topic, list, onPick }) {
   );
 }
 
-function TopicsView({ agents, now, view, onSwitch, theme, onTheme }) {
+function TopicsView({ agents, view, onSwitch, theme, onTheme }) {
   const [topics, setTopics] = useState(window.SEED_TOPICS || []);
   const [of, setOf] = useState(window.SEED_TOPICOF || {});
   const [sel, setSel] = useState(() => new Set());

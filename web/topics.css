@@ -36,7 +36,6 @@ body.tp-resizing { user-select: none; cursor: col-resize; }
   border: 1px solid transparent; cursor: pointer; }
 .tp-head:hover { background: var(--card-hover); }
 .tp-head.over, .tp.over > .tp-head { border-color: var(--accent); background: var(--blue-soft); }
-.tp-head.static:hover { background: none; }
 /* a group reads as a section heading: small spaced capitals, muted; the same at every level, folded or not */
 .tp-name { font: 600 11px/1.35 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-dim); }
 .tp-head:hover .tp-name { color: var(--text-bright); }
@@ -61,7 +60,6 @@ body.tp-resizing { user-select: none; cursor: col-resize; }
 .tp-agent.sel { background: var(--blue-soft); border-color: var(--focus-ring); }
 .tp-title { font: 400 14px/1.4 var(--sans); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .tp-agent:hover .tp-title, .tp-agent.cur .tp-title { color: var(--text-bright); }
-.tp-sub { font: 11px var(--mono); color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .tp-st.st-needs { color: var(--waiting); font-weight: 600; }
 .tp-st.st-error { color: var(--err); font-weight: 600; }
@@ -97,7 +95,6 @@ body.tp-resizing { user-select: none; cursor: col-resize; }
 .tpp-who:hover { color: var(--accent); }
 .tpp-user { margin: 4px 0; padding: 5px 9px; background: var(--card); border-radius: 6px; font: 12px/1.45 var(--mono); color: var(--text); white-space: pre-wrap; }
 .tpp-agent { margin: 4px 0; font-size: 12.5px; color: var(--text); }
-.tpp-comp { padding: 8px 16px 4px; }
 
 .tpp-line .tp-st { white-space: nowrap; }
 .tpp-dim { overflow: hidden; text-overflow: ellipsis; max-width: 55%; }

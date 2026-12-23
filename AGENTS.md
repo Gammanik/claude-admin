@@ -1,6 +1,6 @@
 # AGENTS.md
 
-suparagent: a live board for Claude Code sessions. A Go server (`main.go`, `server.go`, …) plus a frontend
+suparagent: a live board for Claude Code sessions. A Go server in the repo root plus a frontend in `web/`
 with no build step (`*.jsx` compiled by Babel in the browser), embedded into the binary with `go:embed`.
 What it does and how to run it: `README.md`; how it works inside: `docs/ARCHITECTURE.md`.
 
@@ -8,23 +8,18 @@ What it does and how to run it: `README.md`; how it works inside: `docs/ARCHITEC
 - `go build -o suparagent . && go vet . && go test ./...` before every commit.
 - `go run . serve --dev --addr 127.0.0.1:4318`: frontend from disk, the page reloads on save. Use a port
   other than 4317 if a board is already running there. It reads your real `~/.claude`.
-- Opened as static files (`python3 -m http.server` in the repo), the frontend runs on the mock data in
+- Opened as static files (`python3 -m http.server -d web`), the frontend runs on the demo data in
   `data.js`: the safe place to click around.
 - After editing `*.jsx` / `*.css` / `*.js`, bump their `?v=` in `index.html` (and `agent.html` where
   they are loaded too): phones and browsers keep the old file otherwise. The binary embeds the files:
   rebuild it to see frontend changes outside `--dev`.
 
 ## Layout
-- `transcript.go`: incremental parser of `~/.claude/projects/*/*.jsonl` into the agent model.
-- `events.go`: the `hook` command (appends Claude Code hook events to `events.jsonl`) and the status
-  and phase derived from them.
-- `server.go`: HTTP API, SSE stream, board state (`board.json`), auth by token.
-- `send.go`: messages into sessions (`claude attach` via `expect` for background sessions, `--resume`
-  for finished ones), stop.
-- `telegram.go`: owner-only bot: notifications, replies to agents, Mini App sign-in.
-- Frontend: `app.jsx` (board), `topics.jsx` (Topics), `agent.jsx` (agent page), `composer.jsx`
-  (message box), `ui.jsx` (shared parts), `live.js` (API client), `md.js` (markdown).
-- Every `.jsx` file is an IIFE that exports through `window.X`; load order is in `index.html`.
+- The list of files is in `docs/ARCHITECTURE.md`: keep it current when a file appears or goes away.
+- `Agent` in `store.go` is what the board gets as JSON and what the bot reads: a new field starts there.
+- An action from the page is a function in `server.go` wrapped in `post`, which checks the request.
+- Demo behaviour lives only in `web/demo.js` and `web/data.js`.
+- Every `.jsx` file is an IIFE that exports through `window`; load order is in `index.html`.
 
 ## Conventions
 - No new dependencies: Go standard library only; React, ReactDOM and Babel come from a CDN.

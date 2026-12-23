@@ -1,9 +1,9 @@
 /* ============================================================
-   live data layer — replaces the mock SEED_AGENTS when the page is
-   served by the Go binary (`suparagent`). Opened as a plain file or
-   without the API, the mock data from data.js stays in place.
+   suparagent — client of the Go server. Without the API the demo
+   data from data.js stays in place.
 
-   exposes: window.LIVE (bool), window.liveSubscribe(cb(agents, data)), window.liveBoard(patch), window.liveTopics(topics, topicOf), window.liveSend(id, text) / window.liveStop(id) → error text or null
+   exposes: window.LIVE (bool), liveSubscribe(cb(agents, data)),
+   liveSend(id, text), liveStop(id), liveBoard(patch), liveTopics(topics, topicOf)
    ============================================================ */
 (function () {
   if (!/^https?:/.test(location.protocol)) return;
@@ -66,37 +66,16 @@
   }
   connect();
 
-  window.liveSend = function (id, text) {
-    return fetch("/api/send", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: id, text: text }),
-    }).then((r) => r.ok ? null : r.text().then((t) => t.trim() || "HTTP " + r.status))
-      .catch((e) => "network: " + e.message);
-  };
+  /* resolves to an error text, or null when it worked */
+  const post = (path, body) => fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).then((r) => r.ok ? null : r.text().then((t) => t.trim() || "HTTP " + r.status))
+    .catch((e) => "network: " + e.message);
 
-  window.liveStop = function (id) {
-    return fetch("/api/stop", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: id }),
-    }).then((r) => r.ok ? null : r.text().then((t) => t.trim() || "HTTP " + r.status))
-      .catch((e) => "network: " + e.message);
-  };
-
-  window.liveTopics = function (topics, topicOf) {
-    return fetch("/api/topics", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ topics: topics, topicOf: topicOf }),
-    }).catch(() => {});
-  };
-
-  window.liveBoard = function (patch) {
-    return fetch("/api/board", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
-    }).catch(() => {});
-  };
+  window.liveSend = (id, text) => post("/api/send", { id, text });
+  window.liveStop = (id) => post("/api/stop", { id });
+  window.liveTopics = (topics, topicOf) => post("/api/topics", { topics, topicOf });
+  window.liveBoard = (patch) => post("/api/board", patch); // { id, col?, title?, hidden? }
 })();

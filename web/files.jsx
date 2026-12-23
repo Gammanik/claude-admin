@@ -33,7 +33,7 @@ function Glyph({ dir }) {
     : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M14 3H6v18h12V7z" /><path d="M14 3v4h4" /></svg>;
 }
 
-function Preview({ file, home, onClose }) {
+function Preview({ file, onClose }) {
   const raw = fsUrl(file.path, "&raw=1");
   const name = file.path.split("/").pop();
   const isMD = /\.(md|markdown)$/i.test(name);
@@ -173,7 +173,7 @@ function FilesView({ agents, view, onSwitch, theme, onTheme }) {
             {listing && !entries.length && <div className="fv-note">{filter ? "nothing matches" : "empty folder"}</div>}
           </div>
         </div>
-        {file && <Preview file={file} home={home} onClose={() => go(file.parent)} />}
+        {file && <Preview file={file} onClose={() => go(file.parent)} />}
       </div>
     </div>
   );
