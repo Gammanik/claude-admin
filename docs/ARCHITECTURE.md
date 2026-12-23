@@ -3,7 +3,7 @@
 One Go process reads the files Claude Code writes and streams them to the browser.
 
 ```mermaid
-flowchart LR
+flowchart TB
   CC[Claude Code sessions] -->|transcripts| P["~/.claude/projects/*.jsonl"]
   CC -->|hooks| E["~/.claude/suparagent/events.jsonl"]
   P --> S[suparagent]
