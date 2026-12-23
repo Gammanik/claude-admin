@@ -1,97 +1,70 @@
 # How suparagent works
 
-One process, no database, no build step. The server is a thin reader on top of `~/.claude`;
-everything you see is drawn in the browser. Files are the API: sessions are the JSONL
-transcripts Claude Code writes anyway, status comes from hook events appended to one file.
+One Go process reads the files Claude Code writes and streams them to the browser.
 
-```
-~/.claude/projects/<project>/<session>.jsonl        Claude Code transcripts (append-only)
-~/.claude/suparagent/events.jsonl                   one line per hook event (suparagent hook)
-        │                                                      │
-        └──────────── read incrementally, every second ────────┘
-                                  │
-                           suparagent serve
-                 ┌────────────────┼──────────────────────┐
-          GET /api/agents   GET /api/stream (SSE)   POST /api/send · /api/stop
-                 │                │                       │
-                 ▼                ▼                       ▼
-          board, topics,     live updates           claude attach (background session)
-          agent pages        on every change        claude --bg --resume (finished one)
+```mermaid
+flowchart LR
+  CC[Claude Code sessions] -->|transcripts| P["~/.claude/projects/*.jsonl"]
+  CC -->|hooks| E["~/.claude/suparagent/events.jsonl"]
+  P --> S[suparagent]
+  E --> S
+  S -->|live updates| B[Board in the browser]
+  S <-->|notifications, replies| T[Telegram bot]
+  B -->|replies| S
+  S -->|"claude attach / --resume"| CC
 ```
 
-## Reading sessions
+## Reading
 
-`transcript.go` keeps a byte offset per transcript and parses only what was appended since
-the last poll, so a 50 MB session costs nothing after the first read. Each line updates the
-agent model: title, last messages, tool calls with their arguments and results, thinking,
-token usage and cost (prices per model, overridable in `prices.json`), context fill, todo list,
-pull requests mentioned in the output.
+- **Transcripts** give messages, tool calls, tokens, cost and pull requests. Only the lines added since
+  the last read are parsed.
+- **Hooks** give the status. Each event is one line in `events.jsonl`, and the last one decides:
 
-Sessions active in the last `--days` days are shown. Board state that is yours, not Claude's
-(columns, renames, hidden cards, topics), lives in `~/.claude/suparagent/board.json`.
+| last event | status |
+|---|---|
+| `UserPromptSubmit`, `PreToolUse`, `PostToolUse` | working |
+| `Notification` asking for permission | needs you |
+| `Stop`, idle `Notification` | in review (your turn) |
+| `SessionEnd` | done |
 
-## Status
+A working session silent for 15 minutes is stalled. Without hooks the status is guessed from the
+transcript.
 
-`suparagent install-hooks --write` adds one command to every Claude Code hook event in
-`~/.claude/settings.json`: `suparagent hook`, which appends the event as one JSON line to
-`events.jsonl` and exits. The server tails that file and keeps the last event per session.
+## Writing
 
-| last event | status | phase on the card |
-|---|---|---|
-| `UserPromptSubmit` | working | prompt sent, model thinking |
-| `PreToolUse` | working | running a tool (name and argument shown) |
-| `PostToolUse` | working | reading the tool's result |
-| `Notification` (permission) | needs you | the call waiting for approval |
-| `Notification` (idle), `Stop` | review | turn finished, your move |
-| `SessionEnd` | done | session closed |
+| session | how a message gets in |
+|---|---|
+| background | typed into `claude attach` with `expect` |
+| finished | `claude --bg --resume`, from the folder it was started in |
+| open in a terminal | refused: answer it there |
 
-A `SubagentStop` that arrives after the turn ended is ignored (Claude Code sends one after
-every `Stop`). A working session silent for 15 minutes shows as stalled. Without hooks, status
-is guessed from the age and kind of the last transcript line.
+A message to a background session counts as delivered once it shows up in the transcript. If it
+doesn't, it is typed once more, then reported as failed.
 
-## Talking to agents
+## Telegram
 
-`POST /api/send {id, text}`:
+- The bot belongs to the first account that sends `/start`.
+- A reply goes to the agent whose message it answers. Other messages go to the agent you are talking to;
+  if another one has written since, the bot asks which one you mean.
+- Pictures are saved to `~/.claude/suparagent/inbox/`, and the agent gets the path.
 
-- **background session** (`claude --bg`): `expect` runs `claude attach <id>`, waits for the
-  screen to settle, pastes the text as a bracketed paste and presses Enter. A busy session
-  queues it, the same as typing in its terminal. The server then waits until the text shows up
-  in the transcript; if it doesn't within 12 s it types it once more, then reports failure.
-- **finished session**: `claude --bg --resume <id> <text>` continues it in the background.
-- **session open in a terminal**: refused; answer it there.
+## Access
 
-`POST /api/stop {id}` runs `claude stop` for background sessions. On the board, `Delete` or
-`ctrl+x` stops a working agent and a second press within 3 s hides its card.
+The server listens on `127.0.0.1` and refuses other addresses without a token. `--public-url` turns the
+token on: the link with `?token=…` signs a device in with a cookie, and Telegram's Mini App signs in by
+Telegram's signature.
 
-## Frontend
+## Files
 
-Plain React 18 with in-browser Babel: each `.jsx` file is an IIFE that exports through
-`window.X`, loaded in order by `index.html`. `live.js` fetches `/api/agents` once
-(synchronously, before the first render) and then follows `/api/stream`; opened without the
-server, the page falls back to the mock data in `data.js`.
+| | |
+|---|---|
+| `main.go`, `server.go` | command line, HTTP API, live updates, sign-in |
+| `transcript.go`, `events.go` | transcripts, hooks and status |
+| `send.go` | writing to sessions, stopping them |
+| `telegram.go`, `tghtml.go` | the bot and the look of its messages |
+| `fs.go`, `prs.go` | file browser, pull request state |
+| `app.jsx`, `topics.jsx`, `agent.jsx`, `composer.jsx`, `ui.jsx` | board, groups, agent page, message box, shared parts |
+| `live.js`, `md.js`, `data.js` | API client, markdown, demo data |
 
-- `app.jsx`: the board: columns, drag and drop, keyboard navigation.
-- `topics.jsx`: nested groups, freshest first at every level; the right panel shows the
-  agent under the cursor (or a topic's most urgent one), with tabs for the agents opened there.
-- `agent.jsx`: the transcript, rendered like the Claude Code CLI.
-- `composer.jsx`: the message box: floating, resizable from any side, or stuck to the bottom
-  of the screen (under the right panel when dropped right of its edge), where the pages above
-  move up as it grows.
-
-## Access from outside
-
-By default the server listens on `127.0.0.1` only and refuses to listen elsewhere without a token.
-With `--public-url` (for example a Tailscale Funnel address) a token is generated and required:
-open `/?token=…` once and an HttpOnly cookie keeps the device signed in; API calls also accept
-`Authorization: Bearer`. The cookie is SameSite, and sending to or stopping an agent also
-checks `Origin` against the host.
-
-With `--tg-bot-token` the Telegram bot:
-
-- binds to the first account that sends `/start` and ignores everyone else;
-- sends a message when an agent needs you, finishes a turn or stalls;
-- saves pictures you send to `~/.claude/suparagent/inbox/` and gives the agent their paths;
-- forwards your message to the agent whose message you reply to, or to the one you picked
-  (`/agents`); if another agent has written since, or delivery fails, it asks whom to send to;
-- signs the Mini App in by checking Telegram's signature on `initData` (HMAC with the bot token,
-  at most 24 h old) and then sets the same cookie as the token link.
+The frontend is React compiled in the browser, with no build step. Your own settings live in
+`~/.claude/suparagent/`: `board.json` for columns, names and groups, `prices.json` for model prices.
