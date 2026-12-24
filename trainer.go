@@ -53,9 +53,57 @@ func (t trainerTopic) sections() (out []string) {
 }
 
 type trainerTurn struct {
-	T    int64  `json:"t"`
-	Role string `json:"role"`
-	Text string `json:"text"`
+	T    int64            `json:"t"`
+	Role string           `json:"role"`
+	Text string           `json:"text"`
+	Meta *trainerProgress `json:"meta"`
+}
+
+// trainerProgress is where the owner stands after a turn, and what the asked question is worth.
+type trainerProgress struct {
+	Percent  float64 `json:"percent"`
+	Delta    float64 `json:"delta"`
+	Coverage int     `json:"coverage"`
+	Sections []struct {
+		Name    string `json:"name"`
+		Percent int    `json:"percent"`
+		Checked int    `json:"checked"`
+		Total   int    `json:"total"`
+	} `json:"sections"`
+	Next *struct {
+		Name    string  `json:"name"`
+		Section string  `json:"section"`
+		Level   int     `json:"level"`
+		Gain    float64 `json:"gain"`
+	} `json:"next"`
+}
+
+func trainerBar(percent float64) string {
+	n := min(10, max(0, int(percent/10+0.5)))
+	return strings.Repeat("▰", n) + strings.Repeat("▱", 10-n)
+}
+
+// footer: the level, the question's worth, and the sections folded away.
+func (p *trainerProgress) footer() string {
+	if p == nil {
+		return ""
+	}
+	out := fmt.Sprintf("\n\n%s <b>%.1f%%</b>", trainerBar(p.Percent), p.Percent)
+	if p.Delta != 0 {
+		out += fmt.Sprintf(" (%+.1f)", p.Delta)
+	}
+	out += fmt.Sprintf(" · охват %d%%", p.Coverage)
+	if n := p.Next; n != nil {
+		out += fmt.Sprintf("\nЭтот вопрос: до <b>+%.1f%%</b> · %s, навык сейчас %d%%", n.Gain, html.EscapeString(n.Section), n.Level)
+	}
+	if len(p.Sections) > 0 {
+		var rows []string
+		for _, s := range p.Sections {
+			rows = append(rows, fmt.Sprintf("%s %d%% %s (%d из %d)", trainerBar(float64(s.Percent)), s.Percent, html.EscapeString(s.Name), s.Checked, s.Total))
+		}
+		out += "\n<blockquote expandable>Разделы\n" + strings.Join(rows, "\n") + "</blockquote>"
+	}
+	return out
 }
 
 func loadTrainer(dataDir string) *trainer {
@@ -128,22 +176,22 @@ func (tr *trainer) history(topic string) []trainerTurn {
 }
 
 // ask sends one turn to the examiner; hidden turns are requests of the bot, not the owner's words.
-func (tr *trainer) ask(topic, message string, hidden bool) (answer string, percent int, err error) {
+func (tr *trainer) ask(topic, message string, hidden bool) (answer string, progress *trainerProgress, err error) {
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
 	var r struct {
-		Answer string       `json:"answer"`
-		Error  string       `json:"error"`
-		State  trainerTopic `json:"state"`
+		Answer string           `json:"answer"`
+		Error  string           `json:"error"`
+		Meta   *trainerProgress `json:"meta"`
 	}
 	in := map[string]any{"topic": topic, "message": message, "hidden": hidden, "via": "telegram"}
 	if err := tr.request("POST", "/api/talk", in, &r); err != nil {
-		return "", 0, err
+		return "", nil, err
 	}
 	if r.Error != "" {
-		return "", 0, fmt.Errorf("%s", r.Error)
+		return "", nil, fmt.Errorf("%s", r.Error)
 	}
-	return r.Answer, r.State.Percent, nil
+	return r.Answer, r.Meta, nil
 }
 
 // latest is the topic talked about last, here or on the trainer's page, and when the owner
@@ -221,7 +269,12 @@ func (t *Telegram) trainerPick(data string, chat int64) {
 	}
 	// an unanswered question is waiting: repeat it instead of making a new one
 	if h := t.train.history(tp.ID); len(h) > 0 && h[len(h)-1].Role == "agent" && strings.Contains(h[len(h)-1].Text, "?") {
-		t.trainerSend(id, chat, 0, h[len(h)-1].Text, tp.Percent)
+		var p *trainerProgress
+		if m := h[len(h)-1].Meta; m != nil {
+			again := *m
+			again.Delta, p = 0, &again
+		}
+		t.trainerSend(id, chat, 0, h[len(h)-1].Text, p)
 		return
 	}
 	t.trainerTurn(id, chat, 0, "Задай следующий вопрос на границе моего уровня.", true)
@@ -232,22 +285,27 @@ func (t *Telegram) trainerTurn(id string, chat int64, reply int, text string, hi
 	topic := strings.TrimPrefix(id, trainerID)
 	wait := t.sendTo(chat, reply, "⏳ 🎓 "+tgBold(topic)+"\nдумает…")
 	_, err := t.train.topics() // starts the trainer if needed
-	answer, percent := "", 0
+	answer, progress := "", (*trainerProgress)(nil)
 	if err == nil {
-		answer, percent, err = t.train.ask(topic, text, hidden)
+		answer, progress, err = t.train.ask(topic, text, hidden)
 	}
 	if err != nil {
 		t.edit(chat, wait, "❌ 🎓 "+tgBold(topic)+"\n"+html.EscapeString(noURL(err).Error()))
 		return
 	}
 	_ = t.call("deleteMessage", map[string]any{"chat_id": chat, "message_id": wait}, nil)
-	t.trainerSend(id, chat, reply, answer, percent)
+	t.trainerSend(id, chat, reply, answer, progress)
 }
 
-func (t *Telegram) trainerSend(id string, chat int64, reply int, answer string, percent int) {
-	head := fmt.Sprintf("🎓 %s · %d%%\n\n", tgBold(strings.TrimPrefix(id, trainerID)), percent)
-	for _, c := range tgChunks(answer, 3500) {
-		t.remember(t.sendTo(chat, reply, head+tgHTML(c)), id)
+func (t *Telegram) trainerSend(id string, chat int64, reply int, answer string, progress *trainerProgress) {
+	head := "🎓 " + tgBold(strings.TrimPrefix(id, trainerID)) + "\n\n"
+	parts := tgChunks(answer, 3000)
+	for i, c := range parts {
+		foot := ""
+		if i == len(parts)-1 {
+			foot = progress.footer()
+		}
+		t.remember(t.sendTo(chat, reply, head+tgHTML(c)+foot), id)
 		head, reply = "", 0
 	}
 }
@@ -283,7 +341,7 @@ func (t *Telegram) trainerDaily(now time.Time) {
 		return
 	}
 	mark() // once a day even if the examiner fails: no retries that spend the quota
-	answer, percent, err := t.train.ask(topic, "Ежедневное повторение: задай один короткий вопрос по слабому или давно не проверенному месту темы.", true)
+	answer, progress, err := t.train.ask(topic, "Ежедневное повторение: задай один короткий вопрос по слабому или давно не проверенному месту темы.", true)
 	if err != nil {
 		log.Printf("trainer: daily: %v", err)
 		return
@@ -295,7 +353,7 @@ func (t *Telegram) trainerDaily(now time.Time) {
 		t.current = id
 	}
 	t.mu.Unlock()
-	t.trainerSend(id, owner, 0, answer, percent)
+	t.trainerSend(id, owner, 0, answer, progress)
 }
 
 // trainerRows are the trainer's buttons in the list of agents: the latest topic and the menu.
