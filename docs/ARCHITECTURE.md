@@ -64,6 +64,7 @@ Telegram's signature.
 | `transcript.go`, `events.go`, `status.go` | transcripts, hook events, the status made of them |
 | `send.go` | writing to sessions, stopping them |
 | `telegram.go`, `telegram_in.go`, `telegram_out.go`, `telegram_html.go` | the bot: connection, messages to agents, notifications, formatting |
+| `trainer.go` | optional: a local study trainer as one more interlocutor of the bot (topics, sections, one question a day); on only with `<data dir>/trainer.json`: `{"url": "http://127.0.0.1:8777", "dir": "<trainer folder>", "hour": 11}` |
 | `fs.go`, `prs.go` | file browser, pull request state |
 
 | `web/` | |

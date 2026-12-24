@@ -43,9 +43,10 @@ func (t *Telegram) route(m *tgMsg, text string) {
 // picker lists the latest agents as buttons; a tap makes that one the current agent.
 func (t *Telegram) picker(chat int64, text string) {
 	t.mu.Lock()
-	var rows [][]map[string]any
+	rows := t.trainerRows()
+	agents := 0
 	for _, a := range t.last {
-		if len(rows) == 12 {
+		if agents == 12 {
 			break
 		}
 		title := a.Title
@@ -59,6 +60,7 @@ func (t *Telegram) picker(chat int64, text string) {
 			title = "✓ " + title
 		}
 		rows = append(rows, []map[string]any{{"text": title, "callback_data": "a:" + a.ID}})
+		agents++
 	}
 	t.mu.Unlock()
 	if len(rows) == 0 {
@@ -96,6 +98,10 @@ func (t *Telegram) pick(id string, chat int64) {
 		go t.ownerReply(id, chat, ask)
 		return
 	}
+	if topic, ok := strings.CutPrefix(id, trainerID); ok {
+		t.remember(t.sendTo(chat, 0, "✍️ Пишу экзаменатору по теме "+tgBold(topic)+"\nСменить: /train или /agents"), id)
+		return
+	}
 	t.remember(t.sendTo(chat, 0, "✍️ Пишу агенту "+t.boldTitle(id)+"\nСледующие сообщения уйдут ему. Сменить: /agents"), id)
 }
 
@@ -107,6 +113,18 @@ func (t *Telegram) agentOf(msg int) string {
 
 // ownerReply sends the owner's Telegram reply into that agent's session and watches it work.
 func (t *Telegram) ownerReply(id string, chat int64, ask tgAsk) {
+	if strings.HasPrefix(id, trainerID) {
+		if t.train == nil {
+			return
+		}
+		t.mu.Lock()
+		t.current, t.lastFrom, t.held = id, id, tgAsk{}
+		t.saveChat()
+		t.mu.Unlock()
+		t.remember(ask.msg, id)
+		t.trainerTurn(id, chat, ask.msg, ask.text, false)
+		return
+	}
 	if t.deliver == nil {
 		return
 	}

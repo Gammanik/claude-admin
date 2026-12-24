@@ -39,10 +39,11 @@ type Telegram struct {
 	last      []Agent                     // agents of the latest snapshot
 	chatPath  string
 	watch     map[string]*tgWatch
+	train     *trainer // the study trainer, nil when not configured
 }
 
 func newTelegram(token, publicURL, dataDir string) *Telegram {
-	t := &Telegram{token: token, publicURL: strings.TrimRight(publicURL, "/"), path: filepath.Join(dataDir, "telegram.json"), client: &http.Client{Timeout: 70 * time.Second}, phases: map[string]string{}, msgAgent: map[int]string{}, watch: map[string]*tgWatch{}, asks: map[string]int{}, albums: map[string]*tgAlbum{}, chatPath: filepath.Join(dataDir, "telegram-chat.json")}
+	t := &Telegram{token: token, publicURL: strings.TrimRight(publicURL, "/"), path: filepath.Join(dataDir, "telegram.json"), client: &http.Client{Timeout: 70 * time.Second}, phases: map[string]string{}, msgAgent: map[int]string{}, watch: map[string]*tgWatch{}, asks: map[string]int{}, albums: map[string]*tgAlbum{}, chatPath: filepath.Join(dataDir, "telegram-chat.json"), train: loadTrainer(dataDir)}
 	t.loadChat()
 	if raw, err := os.ReadFile(t.path); err == nil {
 		_ = json.Unmarshal(raw, t)
@@ -97,8 +98,16 @@ func (t *Telegram) Start() {
 	} else {
 		log.Printf("telegram: @%s bound to user %d", me.Username, t.owner())
 	}
-	_ = t.call("setMyCommands", map[string]any{"commands": []map[string]string{
-		{"command": "agents", "description": "выбрать агента, которому писать"}}}, nil)
+	commands := []map[string]string{{"command": "agents", "description": "выбрать агента, которому писать"}}
+	if t.train != nil {
+		commands = append(commands, map[string]string{"command": "train", "description": "тренажёр: выбрать тему и раздел"})
+		go func() {
+			for now := time.Now(); ; now = <-time.After(10 * time.Minute) {
+				t.trainerDaily(now)
+			}
+		}()
+	}
+	_ = t.call("setMyCommands", map[string]any{"commands": commands}, nil)
 	go t.poll()
 }
 
@@ -145,6 +154,8 @@ func (t *Telegram) onMessage(m *tgMsg) {
 	case m.Text == "/agents":
 		t.hold(tgAsk{})
 		t.picker(m.Chat.ID, "Кому пишем?")
+	case m.Text == "/train" && t.train != nil:
+		go t.trainerMenu(m.Chat.ID)
 	default:
 		t.compose(m)
 	}
@@ -186,8 +197,16 @@ func (t *Telegram) poll() {
 			offset = u.UpdateID + 1
 			if c := u.Callback; c != nil {
 				_ = t.call("answerCallbackQuery", map[string]any{"callback_query_id": c.ID}, nil)
-				if id, ok := strings.CutPrefix(c.Data, "a:"); ok && c.From.ID == t.owner() {
+				if c.From.ID != t.owner() {
+					continue
+				}
+				if id, ok := strings.CutPrefix(c.Data, "a:"); ok {
 					t.pick(id, c.Message.Chat.ID)
+				} else if t.train != nil && c.Data == "train" {
+					t.hold(tgAsk{})
+					go t.trainerMenu(c.Message.Chat.ID)
+				} else if t.train != nil && (strings.HasPrefix(c.Data, "t:") || strings.HasPrefix(c.Data, "s:")) {
+					go t.trainerPick(c.Data, c.Message.Chat.ID)
 				}
 				continue
 			}
