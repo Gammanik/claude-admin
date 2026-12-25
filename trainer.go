@@ -66,7 +66,11 @@ type trainerProgress struct {
 	Coverage   int     `json:"coverage"`
 	CoverDelta int     `json:"coverDelta"`
 	Marked     bool    `json:"marked"` // the turn graded an answer
-	Sections   []struct {
+	// what the graded answer could have given at worst and at best, and how good it was, %
+	Worst    float64  `json:"worst"`
+	Best     *float64 `json:"best"`
+	Score    int      `json:"score"`
+	Sections []struct {
 		Name    string `json:"name"`
 		Percent int    `json:"percent"`
 		Checked int    `json:"checked"`
@@ -96,6 +100,9 @@ func (p *trainerProgress) summary() string {
 	out := ""
 	if p.Marked {
 		out = fmt.Sprintf("За ответ: <b>%+.1f%%</b> уровень", p.Delta)
+		if p.Best != nil {
+			out += fmt.Sprintf(" (из %+.1f…%+.1f, ответ на %d%%)", p.Worst, *p.Best, p.Score)
+		}
 		if p.CoverDelta > 0 {
 			out += fmt.Sprintf(", <b>+%d%%</b> охват", p.CoverDelta)
 		}
