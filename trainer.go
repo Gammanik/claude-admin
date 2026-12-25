@@ -67,6 +67,7 @@ type trainerProgress struct {
 	Coverage   int     `json:"coverage"`
 	CoverDelta int     `json:"coverDelta"`
 	Marked     bool    `json:"marked"` // the turn graded an answer
+	First      int     `json:"first"`  // the streak, when this was the first answer of the day
 	// what the graded answer could have given at worst and at best, and how good it was, %
 	Worst    float64  `json:"worst"`
 	Best     *float64 `json:"best"`
@@ -298,7 +299,7 @@ func (t *Telegram) trainerPick(data string, chat int64) {
 		var p *trainerProgress
 		if m := h[len(h)-1].Meta; m != nil {
 			again := *m
-			again.Marked, p = false, &again
+			again.Marked, again.First, p = false, 0, &again
 		}
 		t.trainerSend(id, chat, 0, h[len(h)-1].Text, p)
 		return
@@ -329,6 +330,18 @@ func (t *Telegram) trainerSend(id string, chat int64, reply int, answer string, 
 	for _, c := range parts {
 		t.remember(t.sendTo(chat, reply, head+tgHTML(c)), id)
 		head, reply = "", 0
+	}
+	if progress != nil && progress.First > 0 {
+		t.confetti(chat, progress.First)
+	}
+}
+
+// confetti marks the first answer of the day with Telegram's party effect.
+func (t *Telegram) confetti(chat int64, streak int) {
+	msg := map[string]any{"chat_id": chat, "text": fmt.Sprintf("🎉 Ура, первый ответ за день! Серия: %d", streak), "message_effect_id": "5046509860389126442"}
+	if t.call("sendMessage", msg, nil) != nil { // the effect works in private chats only
+		delete(msg, "message_effect_id")
+		_ = t.call("sendMessage", msg, nil)
 	}
 }
 
