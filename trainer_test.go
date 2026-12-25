@@ -23,7 +23,7 @@ func TestTrainer(t *testing.T) {
 		default:
 			raw, _ := io.ReadAll(r.Body)
 			asked = append(asked, string(raw))
-			io.WriteString(w, `{"answer":"why?","meta":{"percent":5.5,"next":{"section":"a","gain":1.2}}}`)
+			io.WriteString(w, `{"answer":"why?","meta":{"percent":5.5,"next":{"section":"a","gain":1.2,"loss":-0.4}}}`)
 		}
 	}))
 	defer srv.Close()
@@ -35,7 +35,7 @@ func TestTrainer(t *testing.T) {
 	noon := time.Date(2030, 1, 2, 12, 0, 0, 0, time.Local)
 	tg.trainerDaily(noon)
 	tg.trainerDaily(noon.Add(time.Hour))
-	if len(asked) != 1 || len(f.sent) != 1 || !strings.Contains(f.sent[0]["text"].(string), "why?") || !strings.Contains(f.sent[0]["text"].(string), "+1.2%") {
+	if len(asked) != 1 || len(f.sent) != 1 || !strings.Contains(f.sent[0]["text"].(string), "why?") || !strings.Contains(f.sent[0]["text"].(string), "+1.2%") || !strings.Contains(f.sent[0]["text"].(string), "-0.4%") {
 		t.Fatalf("one daily question: %v %v", asked, f.sent)
 	}
 	if id := tg.addressee(); id != "trainer:go" {

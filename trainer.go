@@ -61,10 +61,12 @@ type trainerTurn struct {
 
 // trainerProgress is where the owner stands after a turn, and what the asked question is worth.
 type trainerProgress struct {
-	Percent  float64 `json:"percent"`
-	Delta    float64 `json:"delta"`
-	Coverage int     `json:"coverage"`
-	Sections []struct {
+	Percent    float64 `json:"percent"`
+	Delta      float64 `json:"delta"`
+	Coverage   int     `json:"coverage"`
+	CoverDelta int     `json:"coverDelta"`
+	Marked     bool    `json:"marked"` // the turn graded an answer
+	Sections   []struct {
 		Name    string `json:"name"`
 		Percent int    `json:"percent"`
 		Checked int    `json:"checked"`
@@ -75,6 +77,8 @@ type trainerProgress struct {
 		Section string  `json:"section"`
 		Level   int     `json:"level"`
 		Gain    float64 `json:"gain"`
+		Loss    float64 `json:"loss"`
+		Cover   int     `json:"cover"` // coverage the first answer on this skill adds
 	} `json:"next"`
 }
 
@@ -83,18 +87,27 @@ func trainerBar(percent float64) string {
 	return strings.Repeat("▰", n) + strings.Repeat("▱", 10-n)
 }
 
-// footer: the level, the question's worth, and the sections folded away.
-func (p *trainerProgress) footer() string {
+// summary opens a message: what the answer gave, where the owner stands, what the asked
+// question is worth either way, and the sections folded away.
+func (p *trainerProgress) summary() string {
 	if p == nil {
 		return ""
 	}
-	out := fmt.Sprintf("\n\n%s <b>%.1f%%</b>", trainerBar(p.Percent), p.Percent)
-	if p.Delta != 0 {
-		out += fmt.Sprintf(" (%+.1f)", p.Delta)
+	out := ""
+	if p.Marked {
+		out = fmt.Sprintf("За ответ: <b>%+.1f%%</b> уровень", p.Delta)
+		if p.CoverDelta > 0 {
+			out += fmt.Sprintf(", <b>+%d%%</b> охват", p.CoverDelta)
+		}
+		out += "\n"
 	}
-	out += fmt.Sprintf(" · охват %d%%", p.Coverage)
+	out += fmt.Sprintf("%s уровень <b>%.1f%%</b> · охват <b>%d%%</b>", trainerBar(p.Percent), p.Percent, p.Coverage)
 	if n := p.Next; n != nil {
-		out += fmt.Sprintf("\nЭтот вопрос: до <b>+%.1f%%</b> · %s, навык сейчас %d%%", n.Gain, html.EscapeString(n.Section), n.Level)
+		out += fmt.Sprintf("\nЭтот вопрос: ✅ %+.1f%% · ❌ %+.1f%%", n.Gain, n.Loss)
+		if n.Cover > 0 {
+			out += fmt.Sprintf(" · охват +%d%%", n.Cover)
+		}
+		out += " (" + html.EscapeString(n.Section) + ")"
 	}
 	if len(p.Sections) > 0 {
 		var rows []string
@@ -103,7 +116,7 @@ func (p *trainerProgress) footer() string {
 		}
 		out += "\n<blockquote expandable>Разделы\n" + strings.Join(rows, "\n") + "</blockquote>"
 	}
-	return out
+	return out + "\n\n"
 }
 
 func loadTrainer(dataDir string) *trainer {
@@ -272,7 +285,7 @@ func (t *Telegram) trainerPick(data string, chat int64) {
 		var p *trainerProgress
 		if m := h[len(h)-1].Meta; m != nil {
 			again := *m
-			again.Delta, p = 0, &again
+			again.Marked, p = false, &again
 		}
 		t.trainerSend(id, chat, 0, h[len(h)-1].Text, p)
 		return
@@ -298,14 +311,10 @@ func (t *Telegram) trainerTurn(id string, chat int64, reply int, text string, hi
 }
 
 func (t *Telegram) trainerSend(id string, chat int64, reply int, answer string, progress *trainerProgress) {
-	head := "🎓 " + tgBold(strings.TrimPrefix(id, trainerID)) + "\n\n"
+	head := "🎓 " + tgBold(strings.TrimPrefix(id, trainerID)) + "\n" + progress.summary()
 	parts := tgChunks(answer, 3000)
-	for i, c := range parts {
-		foot := ""
-		if i == len(parts)-1 {
-			foot = progress.footer()
-		}
-		t.remember(t.sendTo(chat, reply, head+tgHTML(c)+foot), id)
+	for _, c := range parts {
+		t.remember(t.sendTo(chat, reply, head+tgHTML(c)), id)
 		head, reply = "", 0
 	}
 }
