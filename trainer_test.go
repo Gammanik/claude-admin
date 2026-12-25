@@ -42,6 +42,11 @@ func TestTrainer(t *testing.T) {
 		t.Fatalf("plain answer goes to the trainer, got %q", id)
 	}
 	tg.ownerReply("trainer:go", 1, tgAsk{7, "because"})
+	f.sent = nil
+	tg.trainerSend("trainer:go", 1, 7, "not quite\n\n**Вопрос 2** (b)\n\nhow?", &trainerProgress{Marked: true})
+	if len(f.sent) != 2 || !strings.Contains(f.sent[1]["text"].(string), "how?") || strings.Contains(f.sent[0]["text"].(string), "how?") {
+		t.Fatalf("review and next question apart: %v", f.sent)
+	}
 	if len(asked) != 2 || !strings.Contains(asked[1], `"message":"because"`) || !strings.Contains(asked[1], `"hidden":false`) {
 		t.Fatalf("answer: %v", asked)
 	}

@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -94,6 +95,25 @@ func trainerBar(percent float64) string {
 	return strings.Repeat("▰", n) + strings.Repeat("▱", 10-n)
 }
 
+// stake is what the asked question can give or take.
+func (p *trainerProgress) stake() string {
+	if p == nil || p.Next == nil {
+		return ""
+	}
+	n := p.Next
+	out := fmt.Sprintf("✅ %+.1f%% · ❌ %+.1f%%", n.Gain, n.Loss)
+	if n.Cover > 0 {
+		out += fmt.Sprintf(" · охват +%d%%", n.Cover)
+	}
+	out += " (" + html.EscapeString(n.Section)
+	if n.Diff > 0 {
+		out += fmt.Sprintf(", сложность %d/5", n.Diff)
+	}
+	return out + ")\n\n"
+}
+
+var trainerQuestion = regexp.MustCompile(`(?m)^[ \t#*_]*(?:Следующий вопрос|Вопрос)[^\n.!]{0,60}$`)
+
 // summary opens a message: what the answer gave, where the owner stands, what the asked
 // question is worth either way, and the sections folded away.
 func (p *trainerProgress) summary() string {
@@ -112,17 +132,6 @@ func (p *trainerProgress) summary() string {
 		out += "\n"
 	}
 	out += fmt.Sprintf("%s уровень <b>%.1f%%</b> · охват <b>%d%%</b>", trainerBar(p.Percent), p.Percent, p.Coverage)
-	if n := p.Next; n != nil {
-		out += fmt.Sprintf("\nЭтот вопрос: ✅ %+.1f%% · ❌ %+.1f%%", n.Gain, n.Loss)
-		if n.Cover > 0 {
-			out += fmt.Sprintf(" · охват +%d%%", n.Cover)
-		}
-		out += " (" + html.EscapeString(n.Section)
-		if n.Diff > 0 {
-			out += fmt.Sprintf(", сложность %d/5", n.Diff)
-		}
-		out += ")"
-	}
 	if len(p.Sections) > 0 {
 		var rows []string
 		for _, s := range p.Sections {
@@ -325,11 +334,19 @@ func (t *Telegram) trainerTurn(id string, chat int64, reply int, text string, hi
 }
 
 func (t *Telegram) trainerSend(id string, chat int64, reply int, answer string, progress *trainerProgress) {
-	head := "🎓 " + tgBold(strings.TrimPrefix(id, trainerID)) + "\n" + progress.summary()
-	parts := tgChunks(answer, 3000)
-	for _, c := range parts {
-		t.remember(t.sendTo(chat, reply, head+tgHTML(c)), id)
-		head, reply = "", 0
+	head := "🎓 " + tgBold(strings.TrimPrefix(id, trainerID)) + "\n"
+	send := func(text, top string) {
+		for _, c := range tgChunks(text, 3000) {
+			t.remember(t.sendTo(chat, reply, top+tgHTML(c)), id)
+			top, reply = "", 0
+		}
+	}
+	// the review of the answer and the next question are two messages
+	if at := trainerQuestion.FindStringIndex(answer); at != nil && at[0] > 0 && progress != nil && progress.Marked {
+		send(answer[:at[0]], head+progress.summary())
+		send(answer[at[0]:], head+progress.stake())
+	} else {
+		send(answer, head+progress.summary()+progress.stake())
 	}
 	if progress != nil && progress.First > 0 {
 		t.confetti(chat, progress.First)
