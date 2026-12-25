@@ -37,6 +37,7 @@ type trainer struct {
 type trainerTopic struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
+	Icon    string `json:"icon"`
 	Percent int    `json:"percent"`
 	Skills  []struct {
 		Section string `json:"section"`
@@ -80,6 +81,7 @@ type trainerProgress struct {
 		Name    string  `json:"name"`
 		Section string  `json:"section"`
 		Level   int     `json:"level"`
+		Diff    int     `json:"diff"` // of the asked skill, 1…5
 		Gain    float64 `json:"gain"`
 		Loss    float64 `json:"loss"`
 		Cover   int     `json:"cover"` // coverage the first answer on this skill adds
@@ -114,7 +116,11 @@ func (p *trainerProgress) summary() string {
 		if n.Cover > 0 {
 			out += fmt.Sprintf(" · охват +%d%%", n.Cover)
 		}
-		out += " (" + html.EscapeString(n.Section) + ")"
+		out += " (" + html.EscapeString(n.Section)
+		if n.Diff > 0 {
+			out += fmt.Sprintf(", сложность %d/5", n.Diff)
+		}
+		out += ")"
 	}
 	if len(p.Sections) > 0 {
 		var rows []string
@@ -245,7 +251,7 @@ func (t *Telegram) trainerMenu(chat int64) {
 	}
 	var rows [][]map[string]any
 	for i, tp := range topics {
-		rows = append(rows, []map[string]any{{"text": fmt.Sprintf("%s · %d%%", tp.Name, tp.Percent), "callback_data": "t:" + strconv.Itoa(i)}})
+		rows = append(rows, []map[string]any{{"text": strings.TrimSpace(fmt.Sprintf("%s %s · %d%%", tp.Icon, tp.Name, tp.Percent)), "callback_data": "t:" + strconv.Itoa(i)}})
 	}
 	_ = t.call("sendMessage", map[string]any{"chat_id": chat, "text": "Что проходим? /agents — вернуться к агентам.", "reply_markup": map[string]any{"inline_keyboard": rows}}, nil)
 }
